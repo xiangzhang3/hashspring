@@ -29,7 +29,7 @@ interface TranslateResult {
 }
 
 async function callClaude(items: TranslateResult[], targetLang: string): Promise<TranslateResult[]> {
-  const langName = targetLang === 'en' ? 'English' : 'Filipino (Tagalog)';
+  const langName = targetLang === 'zh' ? 'Traditional Chinese (繁體中文)' : targetLang === 'en' ? 'English' : 'Filipino (Tagalog)';
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -41,7 +41,7 @@ async function callClaude(items: TranslateResult[], targetLang: string): Promise
     body: JSON.stringify({
       model: 'claude-haiku-4-5-20251001',
       max_tokens: 8192,
-      system: `You are a professional crypto/blockchain translator. Translate Chinese to ${langName}. Keep crypto terms in English. Keep HTML tags intact. Return ONLY a valid JSON array, no markdown fences.`,
+      system: `You are a professional crypto/blockchain translator. Translate the supplied source text to ${langName}. Keep crypto terms in English. Keep HTML tags intact. Return ONLY a valid JSON array, no markdown fences.`,
       messages: [{
         role: 'user',
         content: `Translate these items to ${langName}. Return JSON array: [{"id":"...","title":"translated","content":"translated"}]\n\nInput:\n${JSON.stringify(items)}`,
@@ -49,6 +49,7 @@ async function callClaude(items: TranslateResult[], targetLang: string): Promise
     }),
   });
 
+  if (!res.ok) throw new Error(`Translation API failed: ${res.status}`);
   const data = await res.json();
   let text = data.content?.[0]?.text || '[]';
   text = text.replace(/^```\w*\n?/, '').replace(/\n?```$/, '');
@@ -63,11 +64,12 @@ async function supabaseGet(table: string, params: Record<string, string>) {
       Authorization: `Bearer ${SUPABASE_KEY}`,
     },
   });
-  return res.ok ? res.json() : [];
+  if (!res.ok) throw new Error(`Database read failed: ${res.status}`);
+  return res.json();
 }
 
 async function supabasePatch(table: string, matchCol: string, matchVal: string, data: Record<string, string>) {
-  await fetch(`${SUPABASE_URL}/rest/v1/${table}?${matchCol}=eq.${encodeURIComponent(matchVal)}`, {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${matchCol}=eq.${encodeURIComponent(matchVal)}`, {
     method: 'PATCH',
     headers: {
       apikey: SUPABASE_KEY,
@@ -77,6 +79,7 @@ async function supabasePatch(table: string, matchCol: string, matchVal: string, 
     },
     body: JSON.stringify(data),
   });
+  if (!response.ok) throw new Error(`Database write failed: ${response.status}`);
 }
 
 export async function GET(request: NextRequest) {
@@ -108,9 +111,31 @@ async function handleTranslate() {
     return NextResponse.json({ error: 'Missing config' }, { status: 500 });
   }
 
-  const stats = { flash_en: 0, flash_fil: 0, article_en: 0, article_fil: 0, errors: 0 };
+  const stats = { flash_zh: 0, flash_en: 0, flash_fil: 0, article_en: 0, article_fil: 0, errors: 0 };
 
   try {
+    const flashNeedZh = await supabaseGet('flash_news', {
+      select: 'id,title,title_en,description,description_en,body_en',
+      or: '(title_zh.is.null,title_zh.eq.,description_zh.is.null,description_zh.eq.)',
+      order: 'pub_date.desc',
+      limit: String(BATCH_LIMIT),
+    });
+    for (let i = 0; i < flashNeedZh.length; i += TRANSLATE_BATCH) {
+      const batch = flashNeedZh.slice(i, i + TRANSLATE_BATCH);
+      const translated = await callClaude(batch.map((row: any) => ({
+        id: String(row.id), title: row.title_en || row.title || '',
+        content: row.description_en || row.description || row.body_en || '',
+      })), 'zh');
+      for (const row of batch) {
+        const item = translated.find(item => item.id === String(row.id));
+        if (!item?.title || !item.content) { stats.errors++; continue; }
+        await supabasePatch('flash_news', 'id', String(row.id), {
+          title_zh: item.title, description_zh: item.content,
+        });
+        stats.flash_zh++;
+      }
+    }
+
     // ── 1. Flash news needing EN translation ──
     const flashNeedEn: any[] = await supabaseGet('flash_news', {
       select: 'id,content_hash,title,title_zh,body_zh,description',

@@ -118,6 +118,13 @@ export default function FlashDetailClient({ locale, articleId, dict }: Props) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(false);
+    setArticle(null);
+    setSummaryParagraphs([]);
+    setPrevArticle(null);
+    setNextArticle(null);
     async function fetchData() {
       let foundArticle: FlashItem | null = null;
       let relatedItems: FlashItem[] = [];
@@ -129,6 +136,7 @@ export default function FlashDetailClient({ locale, articleId, dict }: Props) {
         if (res.ok) {
           const items: FlashItem[] = await res.json();
           if (Array.isArray(items) && items.length > 0) {
+            if (cancelled) return;
             const result = findArticleById(items, articleId);
             if (result.article) {
               foundArticle = result.article;
@@ -161,6 +169,7 @@ export default function FlashDetailClient({ locale, articleId, dict }: Props) {
         }
       }
 
+      if (cancelled) return;
       if (foundArticle) {
         setArticle(foundArticle);
         setRelated(relatedItems.length > 0 ? relatedItems : moreItems);
@@ -180,6 +189,7 @@ export default function FlashDetailClient({ locale, articleId, dict }: Props) {
       setLoading(false);
     }
     fetchData();
+    return () => { cancelled = true; };
   }, [locale, articleId]);
 
   // Loading state
