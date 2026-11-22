@@ -2,13 +2,16 @@ import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { NextRequest } from 'next/server';
+import { GET as getFlashNews } from '@/app/api/flash-news/route';
+import { cache } from 'react';
 import FlashDetailClient from './FlashDetailClient';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 /* ─── Fetch article data for metadata ─── */
-async function getArticleData(id: string, locale: string) {
+async function getStoredArticleData(id: string, locale: string) {
   try {
     if (!SUPABASE_URL || !SUPABASE_KEY) return null;
     // Extract the short hash from the slug (last segment after final hyphen)
@@ -34,6 +37,23 @@ async function getArticleData(id: string, locale: string) {
     return null;
   }
 }
+
+const getArticleData = cache(async (id: string, locale: string) => {
+  const stored = await getStoredArticleData(id, locale);
+  if (stored) return stored;
+  const url = new URL('https://www.hashspring.com/api/flash-news');
+  url.searchParams.set('slug', id);
+  url.searchParams.set('locale', locale);
+  const response = await getFlashNews(new NextRequest(url));
+  if (!response.ok) return null;
+  const item = await response.json();
+  if (!item) return null;
+  return {
+    title_en: item.title, title_zh: item.title,
+    description: item.body || item.description,
+    category: item.category, source: item.source,
+  };
+});
 
 /* ─── Metadata with real article data ─── */
 export async function generateMetadata({ params }: { params: { locale: string; id: string } }): Promise<Metadata> {
