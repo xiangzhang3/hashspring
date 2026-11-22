@@ -1,3 +1,4 @@
+import { requestTranslation } from '@/lib/api/translation-provider';
 /**
  * Auto-translate cron endpoint
  *
@@ -16,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
-const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const ANTHROPIC_API_KEY = process.env.OPENAI_API_KEY || '';
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
 const BATCH_LIMIT = 40; // max items per cron run (increased for faster catch-up)
@@ -31,7 +32,7 @@ interface TranslateResult {
 async function callClaude(items: TranslateResult[], targetLang: string): Promise<TranslateResult[]> {
   const langName = targetLang === 'zh' ? 'Traditional Chinese (繁體中文)' : targetLang === 'en' ? 'English' : 'Filipino (Tagalog)';
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await requestTranslation({
     method: 'POST',
     headers: {
       'x-api-key': ANTHROPIC_API_KEY,

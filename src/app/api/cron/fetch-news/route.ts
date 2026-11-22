@@ -1,3 +1,4 @@
+import { requestTranslation } from '@/lib/api/translation-provider';
 /**
  * Flash News Cron — Enhanced with Direct Supabase Write
  *
@@ -28,7 +29,7 @@ import {
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
-const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY || '';
+const ANTHROPIC_KEY = process.env.OPENAI_API_KEY || '';
 
 // ── Helpers ─────────────────────────────────────────────
 function decodeEntities(text: string): string {
@@ -108,7 +109,7 @@ async function translateTitles(titles: string[], targetLang: 'zh' | 'en'): Promi
   if (!ANTHROPIC_KEY || titles.length === 0) return {};
   const langLabel = targetLang === 'zh' ? 'Traditional Chinese (繁體中文)' : 'English';
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await requestTranslation({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

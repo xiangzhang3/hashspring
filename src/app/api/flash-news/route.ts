@@ -1,3 +1,4 @@
+import { requestTranslation } from '@/lib/api/translation-provider';
 /**
  * HashSpring Flash News API
  *
@@ -720,10 +721,10 @@ async function fetchChineseDataSources(): Promise<RawNewsItem[]> {
 
 // ─── AI Translation ─────────────────────────────────────────
 async function translateTitlesToZh(texts: string[]): Promise<string[]> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || texts.length === 0) return texts;
   try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
+    const response = await requestTranslation({
       method: 'POST',
       headers: {
         'x-api-key': apiKey,
@@ -754,12 +755,12 @@ async function translateTitlesToZh(texts: string[]): Promise<string[]> {
 }
 
 async function translateTitlesToEn(titles: string[]): Promise<string[]> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey || titles.length === 0) return titles;
 
   try {
     const numbered = titles.map((t, i) => `${i + 1}. ${t}`).join('\n');
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await requestTranslation({
       method: 'POST',
       headers: {
         'x-api-key': apiKey,

@@ -1,3 +1,4 @@
+import { requestTranslation } from '@/lib/api/translation-provider';
 /**
  * HashSpring AI Translation Pipeline
  * Uses Anthropic Claude API for EN ↔ Traditional Chinese translation
@@ -28,9 +29,9 @@ export async function translateContent(
   content: string,
   targetLocale: 'en' | 'zh',
 ): Promise<TranslationResult> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
-    throw new Error('ANTHROPIC_API_KEY not set in environment variables');
+    throw new Error('OPENAI_API_KEY not set in environment variables');
   }
 
   const targetLang = targetLocale === 'zh' ? 'Traditional Chinese (繁體中文)' : 'English';
@@ -49,7 +50,7 @@ Rules:
 Return JSON format:
 {"translatedTitle": "...", "translatedContent": "..."}`;
 
-  const response = await fetch(ANTHROPIC_API_URL, {
+  const response = await requestTranslation({
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -143,13 +144,13 @@ export async function translateFlashTitle(
   title: string,
   targetLocale: 'en' | 'zh',
 ): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return title; // Graceful fallback
 
   const targetLang = targetLocale === 'zh' ? 'Traditional Chinese (繁體中文)' : 'English';
 
   try {
-    const response = await fetch(ANTHROPIC_API_URL, {
+    const response = await requestTranslation({
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
