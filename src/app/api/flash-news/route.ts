@@ -1055,7 +1055,7 @@ export async function GET(request: NextRequest) {
         headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120', 'X-Source': 'supabase-single' },
       });
     }
-    return NextResponse.json(null, { status: 404 });
+    // A recent source item may still be available while database access is degraded.
   }
 
   const categoryFilter = request.nextUrl.searchParams.get('category');
@@ -1175,7 +1175,12 @@ export async function GET(request: NextRequest) {
 
     // Apply pagination: offset + pageSize
     const totalBeforePaging = flashItems.length;
-    flashItems = flashItems.slice(offset, offset + pageSize);
+    flashItems = slugParam
+      ? flashItems.filter(item => item.id === slugParam)
+      : flashItems.slice(offset, offset + pageSize);
+    if (slugParam && flashItems.length === 0) {
+      return NextResponse.json(null, { status: 404 });
+    }
 
     // Skip AI translation for paginated requests (offset > 0) to reduce latency
     if (flashItems.length === 0) {
@@ -1244,7 +1249,7 @@ export async function GET(request: NextRequest) {
     const exCount = exchangeResults.length + bybitResults.length;
     const zhCount = chineseResults.length;
 
-    return NextResponse.json(flashItems, {
+    return NextResponse.json(slugParam ? flashItems[0] : flashItems, {
       headers: {
         'Cache-Control': offset > 0 ? 'public, s-maxage=60, stale-while-revalidate=120' : 'public, s-maxage=30, stale-while-revalidate=60',
         'X-Source': 'direct-fetch-fallback',
