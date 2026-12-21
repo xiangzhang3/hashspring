@@ -10,7 +10,14 @@ const socialLinks = [
   { name: 'LinkedIn', url: 'https://linkedin.com/company/hashspring' },
 ];
 
+const relatedSites = [
+  { name: 'TapeSift', url: 'https://tapesift.com/' },
+  { name: 'Tradingzz', url: 'https://tradingzz.com/' },
+];
+
 export function Footer({ dict, locale = 'en' }: { dict: Dictionary; locale?: string }) {
+  const relatedSitesLabel = locale === 'zh' ? '友情連結' : locale === 'fil' ? 'Mga kaugnay na site' : 'Related sites';
+
   return (
     <footer className="bg-[#1a1a2e] pt-10 pb-6 px-5">
       <div className="max-w-[1200px] mx-auto">
@@ -94,6 +101,14 @@ export function Footer({ dict, locale = 'en' }: { dict: Dictionary; locale?: str
         <div className="border-t border-white/10 pt-5 mb-5">
           <div className="text-[10px] font-bold text-gray-500 tracking-widest uppercase mb-2">HashSpring Global</div>
           <LanguageDropdown currentLocale={locale} />
+          <nav aria-label={relatedSitesLabel} className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <span className="text-[11px] font-bold text-gray-400 tracking-widest uppercase">{relatedSitesLabel}</span>
+            {relatedSites.map((site) => (
+              <a key={site.name} href={site.url} target="_blank" rel="noopener" referrerPolicy="strict-origin-when-cross-origin" className="py-1 text-[13px] text-gray-300 no-underline hover:text-white hover:underline focus-visible:underline transition-colors">
+                {site.name}
+              </a>
+            ))}
+          </nav>
         </div>
 
         <div className="border-t border-white/10 pt-4 text-center">
