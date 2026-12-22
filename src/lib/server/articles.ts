@@ -82,11 +82,31 @@ export async function fetchRelatedArticles(currentId: number, limit = 5): Promis
   return result.data;
 }
 
-export async function fetchArticleSitemapRows(limit = 2000): Promise<Array<{ slug: string; published_at: string }>> {
+const ARTICLE_SITEMAP_TTL_MS = 60 * 60 * 1000;
+let lastGoodArticleSitemap: { expires: number; rows: Array<{ slug: string; published_at: string }> } | null = null;
+
+export async function fetchArticleSitemapRows(
+  limit = 2000,
+): Promise<{ rows: Array<{ slug: string; published_at: string }>; unavailable: boolean }> {
   const result = await supabaseSelect<Array<{ slug: string; published_at: string }>>(
-    `articles?select=slug,published_at&is_published=eq.true&order=published_at.desc&limit=${limit}`,
+    `articles?select=slug,published_at&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
     { revalidate: 600 },
   );
-  if (!result.ok || !Array.isArray(result.data)) return [];
-  return result.data.filter((row) => row.slug);
+  if (result.ok && Array.isArray(result.data)) {
+    const rows = result.data.filter((row) => row.slug);
+    lastGoodArticleSitemap = { expires: Date.now() + ARTICLE_SITEMAP_TTL_MS, rows };
+    return { rows, unavailable: false };
+  }
+  if (lastGoodArticleSitemap && lastGoodArticleSitemap.expires > Date.now()) {
+    return { rows: lastGoodArticleSitemap.rows, unavailable: false };
+  }
+  return { rows: [], unavailable: true };
+}
+
+export async function probeAnalysisStore(): Promise<'ok' | 'unavailable'> {
+  const result = await supabaseSelect<Array<{ id: number }>>(
+    'articles?select=id&category=eq.analysis&is_published=eq.true&limit=1',
+    { timeoutMs: 4000, retries: 1 },
+  );
+  return result.ok ? 'ok' : 'unavailable';
 }

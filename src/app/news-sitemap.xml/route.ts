@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { fetchFlashList } from '@/lib/server/flash-content';
 import { supabaseSelect } from '@/lib/server/supabase';
-import { SITE_LOCALES, SITE_URL, escapeXml, flashDetailUrl, generateSeoSlug } from '@/lib/seo';
+import { unavailableResponse } from '@/lib/server/unavailable';
+import { SITE_LOCALES, escapeXml, flashDetailUrl, generateSeoSlug } from '@/lib/seo';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -15,9 +16,19 @@ type NewsItem = {
   time: string;
 };
 
+function alternateLinks(slug: string, currentLang: string): string {
+  return SITE_LOCALES.filter((lang) => lang !== currentLang)
+    .map(
+      (lang) =>
+        `<xhtml:link rel="alternate" hreflang="${lang}" href="${escapeXml(flashDetailUrl(lang, slug))}" />`,
+    )
+    .join('\n    ');
+}
+
 export async function GET() {
   const cutoff = new Date(Date.now() - TWO_DAYS_MS).toISOString();
   let flashItems: NewsItem[] = [];
+  let sourceUnavailable = false;
 
   const result = await supabaseSelect<Array<{
     content_hash: string;
@@ -37,16 +48,27 @@ export async function GET() {
       category: row.category || 'Crypto',
       time: row.pub_date || new Date().toISOString(),
     }));
+  } else if (!result.ok) {
+    sourceUnavailable = true;
   }
 
   if (flashItems.length === 0) {
     const fallback = await fetchFlashList('en', 50);
-    flashItems = fallback.items.map((item) => ({
-      id: item.id,
-      title: item.title,
-      category: item.category || 'Crypto',
-      time: new Date().toISOString(),
-    }));
+    if (fallback.items.length > 0) {
+      flashItems = fallback.items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        category: item.category || 'Crypto',
+        time: new Date().toISOString(),
+      }));
+      sourceUnavailable = false;
+    } else if (fallback.unavailable) {
+      sourceUnavailable = true;
+    }
+  }
+
+  if (flashItems.length === 0 && sourceUnavailable) {
+    return unavailableResponse('news-sitemap');
   }
 
   const entries = flashItems.flatMap((item) => {
@@ -54,24 +76,12 @@ export async function GET() {
     return SITE_LOCALES.map((lang) => ({
       loc: flashDetailUrl(lang, item.id),
       lang,
+      slug: item.id,
       title: item.title,
       pubDate,
       keywords: `${item.category}, crypto, blockchain`,
     }));
   });
-
-  if (entries.length === 0) {
-    const now = new Date().toISOString();
-    for (const lang of SITE_LOCALES) {
-      entries.push({
-        loc: `${SITE_URL}/${lang}`,
-        lang,
-        title: lang === 'zh' ? 'HashSpring — 加密货币情报' : 'HashSpring — Crypto Intelligence',
-        pubDate: now,
-        keywords: 'crypto, blockchain, news',
-      });
-    }
-  }
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
@@ -79,7 +89,7 @@ export async function GET() {
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${entries.map((e) => `  <url>
     <loc>${escapeXml(e.loc)}</loc>
-    ${SITE_LOCALES.filter((l) => l !== e.lang).map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${escapeXml(e.loc.replace(`/${e.lang}/flash/`, `/${l}/flash/`))}" />`).join('\n    ')}
+    ${alternateLinks(e.slug, e.lang)}
     <news:news>
       <news:publication>
         <news:name>HashSpring</news:name>

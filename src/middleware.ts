@@ -1,11 +1,19 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { extractShortHash } from '@/lib/seo';
+import { probeAnalysisStore } from '@/lib/server/articles';
 import { supabaseSelect } from '@/lib/server/supabase';
+import { unavailableResponse } from '@/lib/server/unavailable';
 
 const VALID_LOCALES = ['en', 'zh', 'fil'];
 const DEFAULT_LOCALE = 'en';
 const NOT_FOUND_SEGMENT = '__hashspring_not_found__';
+const CANONICAL_HOST = 'www.hashspring.com';
+const KNOWN_TEXT_FILES = new Set([
+  'robots.txt',
+  'llms.txt',
+  'hashspring2026indexnow.txt',
+]);
 
 async function flashExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
   const decoded = decodeURIComponent(id);
@@ -36,34 +44,59 @@ async function analysisExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
   return Array.isArray(result.data) && result.data.length > 0 ? 'yes' : 'no';
 }
 
-export async function middleware(request: NextRequest) {
-  const { pathname, host } = request.nextUrl;
+function requestHost(request: NextRequest): string {
+  return (request.headers.get('host') || request.nextUrl.host || '').split(':')[0].toLowerCase();
+}
 
-  // 1. Non-www → www 301 redirect (single canonical domain)
-  if (host === 'hashspring.com') {
-    const url = request.nextUrl.clone();
-    url.host = 'www.hashspring.com';
-    return NextResponse.redirect(url, 301);
+function requestProto(request: NextRequest): string {
+  const forwarded = request.headers.get('x-forwarded-proto');
+  if (forwarded) return forwarded.split(',')[0].trim().toLowerCase();
+  return request.nextUrl.protocol.replace(':', '').toLowerCase();
+}
+
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const hostname = requestHost(request);
+  const proto = requestProto(request);
+
+  // Canonical host: send apex and HTTP to https://www.hashspring.com in one hop.
+  if (hostname === 'hashspring.com' || hostname === CANONICAL_HOST) {
+    if (hostname !== CANONICAL_HOST || proto === 'http') {
+      const url = request.nextUrl.clone();
+      url.protocol = 'https:';
+      url.host = CANONICAL_HOST;
+      url.port = '';
+      return NextResponse.redirect(url, 301);
+    }
   }
 
-  // 2. Root path → default locale
+  // Root path → default locale
   if (pathname === '/') {
     return NextResponse.redirect(new URL(`/${DEFAULT_LOCALE}`, request.url), 301);
   }
 
-  // 3. Paths without locale prefix → redirect to /en/...
-  //    Skip: _next, api, s (short links), static files, sitemap, robots, feed
   const firstSegment = pathname.split('/')[1];
-  const skipPrefixes = ['_next', 'api', 'admin', 's', 'sitemap', 'robots.txt', 'favicon.ico', 'hashspring2026indexnow.txt'];
+  const skipPrefixes = ['_next', 'api', 'admin', 's', 'sitemap', 'robots.txt', 'llms.txt', 'favicon.ico', 'hashspring2026indexnow.txt'];
   const isStaticFile = /\.(svg|png|jpg|jpeg|gif|webp|ico|xml|txt|json|js|css|woff2?)$/.test(pathname);
+
+  if (/^\/[^/]+\.txt$/.test(pathname) && !KNOWN_TEXT_FILES.has(firstSegment)) {
+    return new NextResponse('Not Found', { status: 404, headers: { 'X-Robots-Tag': 'noindex' } });
+  }
 
   if (
     !VALID_LOCALES.includes(firstSegment) &&
     !skipPrefixes.includes(firstSegment) &&
     !isStaticFile
   ) {
-    // e.g. /flashnews → /en/flashnews, /analysis → /en/analysis
     return NextResponse.redirect(new URL(`/${DEFAULT_LOCALE}${pathname}`, request.url), 301);
+  }
+
+  const analysisListMatch = pathname.match(/^\/(en|zh|fil)\/analysis\/?$/);
+  if (analysisListMatch) {
+    const store = await probeAnalysisStore();
+    if (store === 'unavailable') {
+      return unavailableResponse('analysis');
+    }
   }
 
   const detailMatch = pathname.match(/^\/(en|zh|fil)\/(flash|analysis)\/([^/]+)$/);
@@ -72,10 +105,12 @@ export async function middleware(request: NextRequest) {
     const kind = detailMatch[2];
     const id = detailMatch[3];
     const exists = kind === 'flash' ? await flashExists(id) : await analysisExists(id);
-    // Only emit a real 404 when the database confirms the record is absent.
-    // Transient DB failures fall through so the page can degrade without noindex-by-404.
     if (exists === 'no') {
       return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
+    }
+    // Analysis has no public fallback source. A database outage must not be indexed as a 200 page.
+    if (kind === 'analysis' && exists === 'unknown') {
+      return unavailableResponse('analysis');
     }
   }
 
