@@ -986,8 +986,8 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
 }
 
 // ─── 按 slug 查单条记录（详情页用） ──────────────────────────
-async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashItem | null> {
-  if (!getSupabaseUrl() || getSupabaseReadKeys().length === 0) return null;
+async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashItem | null | undefined> {
+  if (!getSupabaseUrl() || getSupabaseReadKeys().length === 0) return undefined;
 
   try {
     // 从 slug 提取末尾 hash（如 senators-file-bill-...-umvaue → umvaue）
@@ -1002,9 +1002,10 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
 
     const res = await supabaseRead(`flash_news?${params}`, 60);
 
-    if (!res || !res.ok) return null;
+    if (!res || !res.ok) return undefined;
     const rows = await res.json();
-    if (!rows || rows.length === 0) return null;
+    if (!Array.isArray(rows)) return undefined;
+    if (rows.length === 0) return null;
 
     const row = rows[0];
     const titleForSlug = row.title_en || row.title || '';
@@ -1042,7 +1043,7 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
     };
   } catch (err) {
     console.warn('[Flash API] Single slug lookup failed:', err);
-    return null;
+    return undefined;
   }
 }
 
@@ -1054,8 +1055,10 @@ export async function GET(request: NextRequest) {
   const slugParam = request.nextUrl.searchParams.get('slug');
 
   // ─── 单条查询模式：按 slug 末尾 hash 直接查 Supabase ───
+  let archiveUnavailable = false;
   if (slugParam) {
     const item = await fetchSingleBySlug(slugParam, locale);
+    archiveUnavailable = item === undefined;
     if (item) {
       return NextResponse.json(item, {
         headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120', 'X-Source': 'supabase-single' },
@@ -1069,7 +1072,7 @@ export async function GET(request: NextRequest) {
   const pageSize = Math.min(50, Math.max(10, parseInt(request.nextUrl.searchParams.get('limit') || '30', 10) || 30));
 
   // ✅ 优先从 Supabase 读取 worker 写入的数据
-  const supabaseItems = await fetchFromSupabase(locale, categoryFilter, offset, pageSize);
+  const supabaseItems = slugParam ? null : await fetchFromSupabase(locale, categoryFilter, offset, pageSize);
   if (supabaseItems && supabaseItems.length > 0) {
     return NextResponse.json(supabaseItems, {
       headers: {
@@ -1185,6 +1188,9 @@ export async function GET(request: NextRequest) {
       ? flashItems.filter(item => item.id === slugParam)
       : flashItems.slice(offset, offset + pageSize);
     if (slugParam && flashItems.length === 0) {
+      if (archiveUnavailable) return NextResponse.json({ error: 'Archive temporarily unavailable' }, {
+        status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '60' },
+      });
       return NextResponse.json(null, { status: 404 });
     }
 
