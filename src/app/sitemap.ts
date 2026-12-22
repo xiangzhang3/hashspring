@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
-
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+import { fetchArticleSitemapRows } from '@/lib/server/articles';
+import { fetchFlashSitemapRows } from '@/lib/server/flash-content';
+import { generateSeoSlug } from '@/lib/seo';
 
 const BASE_URL = 'https://www.hashspring.com';
 const LOCALES = ['en', 'zh', 'fil'];
@@ -20,23 +20,6 @@ export async function generateSitemaps() {
   return [{ id: 0 }, { id: 1 }, { id: 2 }, { id: 3 }];
 }
 
-async function supaFetch<T>(query: string): Promise<T[]> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${query}`, {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      next: { revalidate: 600 },
-    });
-    if (!res.ok) return [];
-    return await res.json();
-  } catch {
-    return [];
-  }
-}
-
 function localized(path: string, lastModified: Date, changeFrequency: MetadataRoute.Sitemap[0]['changeFrequency'], priority: number): MetadataRoute.Sitemap {
   return LOCALES.map((locale) => ({
     url: `${BASE_URL}/${locale}${path}`,
@@ -51,19 +34,6 @@ function localized(path: string, lastModified: Date, changeFrequency: MetadataRo
       },
     },
   }));
-}
-
-function generateSeoSlug(title: string, hashId: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/\$([a-z0-9]+)/g, '$1')
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 60);
-  const shortHash = hashId.replace(/^h/, '').slice(0, 8);
-  return slug ? `${slug}-${shortHash}` : hashId;
 }
 
 export default async function sitemap({ id }: { id: number }): Promise<MetadataRoute.Sitemap> {
@@ -100,9 +70,7 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
 
   // ── Sitemap 1: Analysis articles ──
   if (id === 1) {
-    const rows = await supaFetch<{ slug: string; published_at: string }>(
-      'articles?select=slug,published_at&is_published=eq.true&order=published_at.desc&limit=2000',
-    );
+    const rows = await fetchArticleSitemapRows(2000);
     const pages: MetadataRoute.Sitemap = [];
     for (const row of rows) {
       const pubDate = row.published_at ? new Date(row.published_at) : now;
@@ -113,12 +81,10 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
 
   // ── Sitemap 2: Flash news (batch 1, first 500) ──
   if (id === 2) {
-    const rows = await supaFetch<{ content_hash: string; title_en: string; pub_date: string }>(
-      'flash_news?select=content_hash,title_en,pub_date&order=pub_date.desc&limit=500&offset=0',
-    );
+    const rows = await fetchFlashSitemapRows(500, 0);
     const pages: MetadataRoute.Sitemap = [];
     for (const row of rows) {
-      const slug = generateSeoSlug(row.title_en || '', row.content_hash || '');
+      const slug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
       const pubDate = row.pub_date ? new Date(row.pub_date) : now;
       pages.push(...localized(`/flash/${slug}`, pubDate, 'weekly', 0.7));
     }
@@ -127,12 +93,10 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
 
   // ── Sitemap 3: Flash news (batch 2, 500-1000) ──
   if (id === 3) {
-    const rows = await supaFetch<{ content_hash: string; title_en: string; pub_date: string }>(
-      'flash_news?select=content_hash,title_en,pub_date&order=pub_date.desc&limit=500&offset=500',
-    );
+    const rows = await fetchFlashSitemapRows(500, 500);
     const pages: MetadataRoute.Sitemap = [];
     for (const row of rows) {
-      const slug = generateSeoSlug(row.title_en || '', row.content_hash || '');
+      const slug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
       const pubDate = row.pub_date ? new Date(row.pub_date) : now;
       pages.push(...localized(`/flash/${slug}`, pubDate, 'weekly', 0.7));
     }

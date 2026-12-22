@@ -1,55 +1,118 @@
 import { NextResponse } from 'next/server';
+import { fetchArticleSitemapRows } from '@/lib/server/articles';
+import { fetchFlashList, fetchFlashSitemapRows } from '@/lib/server/flash-content';
+import {
+  SITE_LOCALES,
+  SITE_URL,
+  analysisDetailUrl,
+  escapeXml,
+  flashDetailUrl,
+  generateSeoSlug,
+} from '@/lib/seo';
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const SUPABASE_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+type SitemapPage = {
+  url: string;
+  lastmod: string;
+  priority: string;
+  changefreq: string;
+};
+
+function today(): string {
+  return new Date().toISOString().split('T')[0];
+}
+
+function isoDate(value?: string): string {
+  if (!value) return today();
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? today() : date.toISOString().split('T')[0];
+}
 
 export async function GET() {
+  const pages: SitemapPage[] = [];
+
   const staticPages = [
-    { url: 'https://www.hashspring.com/en', priority: '1.0', changefreq: 'hourly' },
-    { url: 'https://www.hashspring.com/zh', priority: '1.0', changefreq: 'hourly' },
-    { url: 'https://www.hashspring.com/en/flashnews', priority: '0.9', changefreq: 'hourly' },
-    { url: 'https://www.hashspring.com/zh/flashnews', priority: '0.9', changefreq: 'hourly' },
-    { url: 'https://www.hashspring.com/en/market', priority: '0.8', changefreq: 'daily' },
-    { url: 'https://www.hashspring.com/zh/market', priority: '0.8', changefreq: 'daily' },
-    { url: 'https://www.hashspring.com/en/analysis', priority: '0.8', changefreq: 'daily' },
-    { url: 'https://www.hashspring.com/zh/analysis', priority: '0.8', changefreq: 'daily' },
-    { url: 'https://www.hashspring.com/en/about', priority: '0.5', changefreq: 'monthly' },
-    { url: 'https://www.hashspring.com/zh/about', priority: '0.5', changefreq: 'monthly' },
+    { path: '', priority: '1.0', changefreq: 'hourly' },
+    { path: '/flashnews', priority: '0.9', changefreq: 'hourly' },
+    { path: '/market', priority: '0.8', changefreq: 'daily' },
+    { path: '/analysis', priority: '0.8', changefreq: 'daily' },
+    { path: '/about', priority: '0.5', changefreq: 'monthly' },
+    { path: '/trending', priority: '0.7', changefreq: 'hourly' },
   ];
 
-  // Fetch recent flash news from Supabase
-  let dynamicPages: Array<{ url: string; lastmod: string; priority: string; changefreq: string }> = [];
-  try {
-    const res = await fetch(
-      SUPABASE_URL + '/rest/v1/flash_news?select=content_hash,pub_date,title_en&order=pub_date.desc&limit=200',
-      { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }, next: { revalidate: 3600 } }
-    );
-    if (res.ok) {
-      const rows = await res.json();
-      for (const row of rows) {
-        const hash = row.content_hash;
-        const lastmod = row.pub_date ? new Date(row.pub_date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
-        dynamicPages.push({ url: 'https://www.hashspring.com/en/flash/' + encodeURIComponent(hash), lastmod, priority: '0.7', changefreq: 'weekly' });
-        dynamicPages.push({ url: 'https://www.hashspring.com/zh/flash/' + encodeURIComponent(hash), lastmod, priority: '0.7', changefreq: 'weekly' });
+  for (const locale of SITE_LOCALES) {
+    for (const page of staticPages) {
+      pages.push({
+        url: `${SITE_URL}/${locale}${page.path}`,
+        lastmod: today(),
+        priority: page.priority,
+        changefreq: page.changefreq,
+      });
+    }
+  }
+
+  const categories = [
+    'bitcoin', 'ethereum', 'defi', 'nft', 'solana', 'regulation',
+    'exchange', 'ai', 'layer-2', 'stablecoin', 'meme',
+  ];
+  for (const locale of SITE_LOCALES) {
+    for (const cat of categories) {
+      pages.push({
+        url: `${SITE_URL}/${locale}/category/${cat}`,
+        lastmod: today(),
+        priority: '0.6',
+        changefreq: 'daily',
+      });
+    }
+  }
+
+  const flashRows = await fetchFlashSitemapRows(500, 0);
+  if (flashRows.length > 0) {
+    for (const row of flashRows) {
+      const slug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
+      const lastmod = isoDate(row.pub_date);
+      for (const locale of SITE_LOCALES) {
+        pages.push({
+          url: flashDetailUrl(locale, slug),
+          lastmod,
+          priority: '0.7',
+          changefreq: 'weekly',
+        });
       }
     }
-  } catch (e) {
-    console.error('Sitemap: failed to fetch flash news', e);
+  } else {
+    const fallback = await fetchFlashList('en', 50);
+    for (const item of fallback.items) {
+      for (const locale of SITE_LOCALES) {
+        pages.push({
+          url: flashDetailUrl(locale, item.id),
+          lastmod: today(),
+          priority: '0.7',
+          changefreq: 'weekly',
+        });
+      }
+    }
   }
 
-  // Category pages
-  const categories = ['bitcoin', 'ethereum', 'defi', 'nft', 'solana', 'regulation', 'exchange', 'ai', 'layer-2', 'stablecoin', 'meme'];
-  for (const cat of categories) {
-    dynamicPages.push({ url: 'https://www.hashspring.com/en/category/' + cat, lastmod: new Date().toISOString().split('T')[0], priority: '0.6', changefreq: 'daily' });
-    dynamicPages.push({ url: 'https://www.hashspring.com/zh/category/' + cat, lastmod: new Date().toISOString().split('T')[0], priority: '0.6', changefreq: 'daily' });
+  const articles = await fetchArticleSitemapRows(2000);
+  for (const row of articles) {
+    const lastmod = isoDate(row.published_at);
+    for (const locale of SITE_LOCALES) {
+      pages.push({
+        url: analysisDetailUrl(locale, row.slug),
+        lastmod,
+        priority: '0.75',
+        changefreq: 'weekly',
+      });
+    }
   }
-
-  const allPages = [...staticPages.map(p => ({ ...p, lastmod: new Date().toISOString().split('T')[0] })), ...dynamicPages];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${allPages.map(p => `  <url>
-    <loc>${p.url}</loc>
+${pages.map((p) => `  <url>
+    <loc>${escapeXml(p.url)}</loc>
     <lastmod>${p.lastmod}</lastmod>
     <changefreq>${p.changefreq}</changefreq>
     <priority>${p.priority}</priority>

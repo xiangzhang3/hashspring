@@ -1,11 +1,11 @@
 /**
  * Health Check API
  *
- * GET /api/health — Returns service status, DB connectivity, and worker info
+ * GET /api/health — Returns service status, DB connectivity, and worker info.
+ * Never includes secret values.
  */
 
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+import { getSupabaseConfigStatus, supabaseSelect } from '@/lib/server/supabase';
 
 export async function GET() {
   const checks: Record<string, unknown> = {
@@ -14,31 +14,26 @@ export async function GET() {
     version: '1.0.0',
   };
 
-  // Check Supabase connectivity
-  if (SUPABASE_URL && SUPABASE_KEY) {
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/flash_news?select=content_hash&limit=1&order=pub_date.desc`,
-        {
-          headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`,
-          },
-          signal: AbortSignal.timeout(5000),
-        },
-      );
-      if (res.ok) {
-        const rows = await res.json();
-        checks.database = {
-          status: 'connected',
-          latestNews: rows?.[0]?.content_hash ? 'available' : 'empty',
-        };
-      } else {
-        checks.database = { status: 'error', code: res.status };
-        checks.status = 'degraded';
-      }
-    } catch (err) {
-      checks.database = { status: 'unreachable', error: String(err) };
+  const config = getSupabaseConfigStatus();
+  checks.databaseConfig = config;
+
+  if (config.urlConfigured && (config.serviceKeyConfigured || config.anonKeyConfigured)) {
+    const result = await supabaseSelect<Array<{ content_hash: string }>>(
+      'flash_news?select=content_hash&limit=1&order=pub_date.desc',
+      { timeoutMs: 5000 },
+    );
+    if (result.ok) {
+      checks.database = {
+        status: 'connected',
+        latestNews: result.data?.[0]?.content_hash ? 'available' : 'empty',
+        keySource: result.keySource,
+      };
+    } else {
+      checks.database = {
+        status: result.status ? 'error' : 'unreachable',
+        code: result.status || undefined,
+        keySource: result.keySource,
+      };
       checks.status = 'degraded';
     }
   } else {

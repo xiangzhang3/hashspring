@@ -3,13 +3,12 @@ import Image from 'next/image';
 
 import { Sidebar } from '@/components/Sidebar';
 import { localizeArticleList } from '@/lib/server/article-localization';
+import { fetchAnalysisList, type ArticleRecord } from '@/lib/server/articles';
+import { supabaseSelect } from '@/lib/server/supabase';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 
 export const revalidate = 120;
-
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 // ── Featured article curation ──
 // Pin a specific article as the #1 featured (by title keyword match)
@@ -19,113 +18,31 @@ const EXCLUDED_FROM_HERO: string[] = [
   'midnight-night-on-verge-of-atl-up-from-there-shiba-inu-shib--579932cb',
 ];
 
-interface Article {
-  id: number;
-  slug: string;
-  title: string;
-  excerpt: string;
-  title_en?: string;
-  excerpt_en?: string;
-  cover_image: string;
-  category: string;
-  author: string;
-  tags: string[];
-  published_at: string;
-  read_time: number;
-  views: number;
-  char_count: number;
-  locale?: string;
-  source?: string;
-}
+type Article = ArticleRecord;
 
 async function fetchArticles(page = 1, pageSize = 30): Promise<Article[]> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
-
-  try {
-    const offset = (page - 1) * pageSize;
-    const url = new URL(`${SUPABASE_URL}/rest/v1/articles`);
-    url.searchParams.set(
-      'select',
-      'id,slug,title,excerpt,title_en,excerpt_en,cover_image,category,author,tags,published_at,read_time,views,char_count,locale,source',
-    );
-    url.searchParams.set('category', 'eq.analysis');
-    url.searchParams.set('is_published', 'eq.true');
-    url.searchParams.set('order', 'published_at.desc');
-    url.searchParams.set('limit', String(pageSize));
-    url.searchParams.set('offset', String(offset));
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        Prefer: 'count=exact',
-      },
-      next: { revalidate: 120 },
-    });
-
-    if (!res.ok) return [];
-    return await res.json();
-  } catch {
-    return [];
-  }
+  const offset = (page - 1) * pageSize;
+  const { articles } = await fetchAnalysisList(pageSize, offset);
+  return articles;
 }
 
 async function fetchPinnedArticle(titleKeyword: string): Promise<Article | null> {
-  if (!SUPABASE_URL || !SUPABASE_KEY || !titleKeyword) return null;
-  try {
-    const url = new URL(`${SUPABASE_URL}/rest/v1/articles`);
-    url.searchParams.set(
-      'select',
-      'id,slug,title,excerpt,title_en,excerpt_en,cover_image,category,author,tags,published_at,read_time,views,char_count,locale,source',
-    );
-    url.searchParams.set('title', `like.*${titleKeyword}*`);
-    url.searchParams.set('is_published', 'eq.true');
-    url.searchParams.set('limit', '1');
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      next: { revalidate: 120 },
-    });
-
-    if (!res.ok) return null;
-    const rows: Article[] = await res.json();
-    return rows[0] || null;
-  } catch {
-    return null;
-  }
+  if (!titleKeyword) return null;
+  const result = await supabaseSelect<Article[]>(
+    `articles?select=id,slug,title,excerpt,title_en,excerpt_en,cover_image,category,author,tags,published_at,read_time,views,char_count,locale,source&title=like.*${encodeURIComponent(titleKeyword)}*&is_published=eq.true&limit=1`,
+    { revalidate: 120 },
+  );
+  if (!result.ok || !Array.isArray(result.data)) return null;
+  return result.data[0] || null;
 }
 
 async function fetchArticleCount(): Promise<number> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return 0;
-  try {
-    const url = new URL(`${SUPABASE_URL}/rest/v1/articles`);
-    url.searchParams.set('select', 'id');
-    url.searchParams.set('category', 'eq.analysis');
-    url.searchParams.set('is_published', 'eq.true');
-    url.searchParams.set('limit', '1');
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-        Prefer: 'count=exact',
-      },
-      next: { revalidate: 120 },
-    });
-
-    if (!res.ok) return 0;
-    const range = res.headers.get('content-range');
-    if (range) {
-      const total = range.split('/')[1];
-      return total ? parseInt(total, 10) : 0;
-    }
-    return 0;
-  } catch {
-    return 0;
-  }
+  const result = await supabaseSelect<Array<{ id: number }>>(
+    'articles?select=id&category=eq.analysis&is_published=eq.true&limit=1000',
+    { revalidate: 120 },
+  );
+  if (!result.ok || !Array.isArray(result.data)) return 0;
+  return result.data.length;
 }
 
 function cleanExcerpt(text: string): string {

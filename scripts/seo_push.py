@@ -8,14 +8,20 @@ Covers all 3 locales: en, zh, fil
 """
 
 import json
+import os
 import urllib.request
 import urllib.parse
 import ssl
 import sys
 
 # ── Config ──
-SUPABASE_URL = "https://skfpuzlnhkoyifewvisz.supabase.co"
-SUPABASE_KEY = "sb_secret_Q171Gz1WVTsdXa_WZ7ndww_vexjbhXH"
+SUPABASE_URL = os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or ""
+SUPABASE_KEY = (
+    os.environ.get("SUPABASE_SERVICE_KEY")
+    or os.environ.get("SUPABASE_KEY")
+    or os.environ.get("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+    or ""
+)
 SITE_URL = "https://www.hashspring.com"
 INDEXNOW_KEY = "hashspring2026indexnow"
 LOCALES = ["en", "zh", "fil"]
@@ -190,6 +196,10 @@ def ping_google_sitemap():
 
 
 def main():
+    if not SUPABASE_URL or not SUPABASE_KEY:
+        print("ERROR: Set SUPABASE_URL and SUPABASE_SERVICE_KEY (or SUPABASE_KEY) environment variables.")
+        sys.exit(1)
+
     print("=" * 60)
     print("🌐 HashSpring SEO Push — Full Site Index Submission")
     print(f"   Locales: {', '.join(LOCALES)}")

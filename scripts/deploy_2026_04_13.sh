@@ -40,8 +40,10 @@ echo "Pushed to origin/main."
 
 echo ""
 echo "=== Step 4: Insert BTC cycle analysis article ==="
-export SUPABASE_URL="https://skfpuzlnhkoyifewvisz.supabase.co"
-export SUPABASE_SERVICE_KEY="sb_secret_Q171Gz1WVTsdXa_WZ7ndww_vexjbhXH"
+if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_SERVICE_KEY:-}" ]; then
+  echo "ERROR: Set SUPABASE_URL and SUPABASE_SERVICE_KEY before inserting the article."
+  exit 1
+fi
 python3 scripts/insert_btc_cycle_article.py
 
 echo ""
