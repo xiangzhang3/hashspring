@@ -229,14 +229,7 @@ export async function fetchFlashBySlug(slug: string, locale: string): Promise<Fl
 
   const fallback = await fetchFallbackBySlug(decoded, locale);
   if (fallback.status === 'ok') return fallback;
-  if (sawUnavailable) {
-    // Hash-only and historical URLs can exist only in the database.
-    // A live fallback miss is not enough to treat them as gone.
-    const looksLikeSeoSlug = /-[a-z0-9]{4,10}$/i.test(decoded);
-    if (!looksLikeSeoSlug) return { status: 'unavailable' };
-    if (fallback.status === 'missing') return { status: 'missing' };
-    return { status: 'unavailable' };
-  }
+  if (sawUnavailable) return { status: 'unavailable' };
   return fallback.status === 'missing' ? { status: 'missing' } : { status: 'unavailable' };
 }
 
