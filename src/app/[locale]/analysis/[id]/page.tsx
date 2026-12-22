@@ -5,98 +5,20 @@ import { notFound } from 'next/navigation';
 import { Sidebar } from '@/components/Sidebar';
 import { ReadingProgressBar, TableOfContents } from '@/components/ArticleReadingBar';
 import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
+import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
+import { analysisDetailUrl } from '@/lib/seo';
 
 export const revalidate = 300;
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
-interface Article {
-  id: number;
-  slug: string;
-  title: string;
-  excerpt: string;
-  title_en?: string;
-  title_fil?: string;
-  excerpt_en?: string;
-  excerpt_fil?: string;
-  content: string;
-  content_html: string;
-  content_en?: string;
-  content_html_en?: string;
-  content_fil?: string;
-  content_html_fil?: string;
-  cover_image: string;
-  category: string;
-  author: string;
-  tags: string[];
-  locale: string;
-  source: string;
-  source_url: string;
-  published_at: string;
-  read_time: number;
-  views: number;
-  char_count: number;
-}
-
-async function fetchArticleBySlug(rawSlug: string): Promise<Article | null> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return null;
-
-  try {
-    const slug = decodeURIComponent(rawSlug);
-    const url = new URL(`${SUPABASE_URL}/rest/v1/articles`);
-    url.searchParams.set('slug', `eq.${slug}`);
-    url.searchParams.set('category', 'eq.analysis');
-    url.searchParams.set('is_published', 'eq.true');
-    url.searchParams.set(
-      'select',
-      'id,slug,title,title_en,title_fil,excerpt,excerpt_en,excerpt_fil,content,content_en,content_fil,content_html,content_html_en,content_html_fil,cover_image,category,author,tags,locale,source,source_url,published_at,read_time,views,char_count',
-    );
-    url.searchParams.set('limit', '1');
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      next: { revalidate: 300 },
-    });
-
-    if (!res.ok) return null;
-    const rows: Article[] = await res.json();
-    return rows[0] || null;
-  } catch {
-    return null;
-  }
-}
+type Article = ArticleRecord;
 
 async function fetchRelatedArticles(currentId: number): Promise<Article[]> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
-
-  try {
-    const url = new URL(`${SUPABASE_URL}/rest/v1/articles`);
-    url.searchParams.set('select', 'id,slug,title,title_en,title_fil,excerpt,excerpt_en,excerpt_fil,published_at,category,author,locale,source');
-    url.searchParams.set('id', `neq.${currentId}`);
-    url.searchParams.set('category', 'eq.analysis');
-    url.searchParams.set('is_published', 'eq.true');
-    url.searchParams.set('order', 'published_at.desc');
-    url.searchParams.set('limit', '5');
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      next: { revalidate: 300 },
-    });
-
-    if (!res.ok) return [];
-    return await res.json();
-  } catch {
-    return [];
-  }
+  return fetchRelatedArticleRows(currentId);
 }
 
 async function incrementViews(articleId: number) {
@@ -166,11 +88,26 @@ function sanitizeContentHtml(html: string): string {
 
 export async function generateMetadata({ params }: { params: { locale: string; id: string } }) {
   const locale = params.locale as Locale;
-  const article = await fetchArticleBySlug(params.id);
+  const lookup = await fetchArticleBySlug(params.id);
 
-  if (!article) {
-    return { title: 'Article Not Found | HashSpring' };
+  if (lookup.status === 'missing') {
+    return {
+      title: 'Article Not Found | HashSpring',
+      robots: { index: false, follow: true },
+      alternates: { canonical: analysisDetailUrl(params.locale, params.id) },
+    };
   }
+
+  if (lookup.status === 'unavailable') {
+    const canonicalUrl = analysisDetailUrl(params.locale, params.id);
+    return {
+      title: 'Analysis temporarily unavailable | HashSpring',
+      alternates: { canonical: canonicalUrl },
+      robots: { index: true, follow: true },
+    };
+  }
+
+  const article = lookup.article;
 
   const localizedArticle = await localizeArticleDetail(article, locale);
 
@@ -227,8 +164,23 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const dict = await getDictionary(locale);
   const isEn = locale === 'en' || locale === 'fil';
 
-  const article = await fetchArticleBySlug(params.id);
-  if (!article) notFound();
+  const lookup = await fetchArticleBySlug(params.id);
+  if (lookup.status === 'missing') notFound();
+  if (lookup.status === 'unavailable') {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16">
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {locale === 'zh' ? '分析文章暂时无法加载' : 'Analysis is temporarily unavailable'}
+        </h1>
+        <p className="mt-4 text-[var(--text-secondary)]">
+          {locale === 'zh'
+            ? '内容源暂时不可用，请稍后重试。此页面不会因为临时故障而被标记为不存在。'
+            : 'The content source is temporarily unavailable. Please try again shortly.'}
+        </p>
+      </div>
+    );
+  }
+  const article = lookup.article;
 
   const localizedArticle = await localizeArticleDetail(article, locale);
   incrementViews(localizedArticle.id);

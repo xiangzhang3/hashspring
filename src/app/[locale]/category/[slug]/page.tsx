@@ -1,21 +1,39 @@
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
-import { getFlashItems } from '@/lib/mock-data';
 import { Sidebar } from '@/components/Sidebar';
 import Link from 'next/link';
+import { fetchFlashList } from '@/lib/server/flash-content';
 
-const CATEGORIES: Record<string, { en: string; zh: string }> = {
-  btc: { en: 'Bitcoin', zh: '比特幣' },
-  eth: { en: 'Ethereum', zh: '以太坊' },
-  defi: { en: 'DeFi', zh: 'DeFi' },
-  nft: { en: 'NFT', zh: 'NFT' },
-  l2: { en: 'Layer 2', zh: 'Layer 2' },
-  policy: { en: 'Policy & Regulation', zh: '政策與監管' },
-  sol: { en: 'Solana', zh: 'Solana' },
-  stable: { en: 'Stablecoins', zh: '穩定幣' },
-  exchange: { en: 'Exchange', zh: '交易所' },
-  ai: { en: 'AI & Crypto', zh: 'AI 與加密' },
+export const revalidate = 60;
+
+const CATEGORIES: Record<string, { en: string; zh: string; aliases: string[] }> = {
+  btc: { en: 'Bitcoin', zh: '比特幣', aliases: ['btc', 'bitcoin'] },
+  bitcoin: { en: 'Bitcoin', zh: '比特幣', aliases: ['btc', 'bitcoin'] },
+  eth: { en: 'Ethereum', zh: '以太坊', aliases: ['eth', 'ethereum'] },
+  ethereum: { en: 'Ethereum', zh: '以太坊', aliases: ['eth', 'ethereum'] },
+  defi: { en: 'DeFi', zh: 'DeFi', aliases: ['defi'] },
+  nft: { en: 'NFT', zh: 'NFT', aliases: ['nft'] },
+  l2: { en: 'Layer 2', zh: 'Layer 2', aliases: ['l2', 'layer 2', 'layer-2'] },
+  'layer-2': { en: 'Layer 2', zh: 'Layer 2', aliases: ['l2', 'layer 2', 'layer-2'] },
+  policy: { en: 'Policy & Regulation', zh: '政策與監管', aliases: ['policy', 'regulation'] },
+  regulation: { en: 'Policy & Regulation', zh: '政策與監管', aliases: ['policy', 'regulation'] },
+  sol: { en: 'Solana', zh: 'Solana', aliases: ['sol', 'solana'] },
+  solana: { en: 'Solana', zh: 'Solana', aliases: ['sol', 'solana'] },
+  stable: { en: 'Stablecoins', zh: '穩定幣', aliases: ['stable', 'stablecoin'] },
+  stablecoin: { en: 'Stablecoins', zh: '穩定幣', aliases: ['stable', 'stablecoin'] },
+  exchange: { en: 'Exchange', zh: '交易所', aliases: ['exchange'] },
+  ai: { en: 'AI & Crypto', zh: 'AI 與加密', aliases: ['ai'] },
+  meme: { en: 'Meme', zh: '迷因', aliases: ['meme'] },
 };
+
+const NAV_CATEGORIES = ['bitcoin', 'ethereum', 'defi', 'nft', 'solana', 'regulation', 'exchange', 'ai', 'layer-2', 'stablecoin', 'meme'];
+
+function categoryMatches(itemCategory: string, slug: string): boolean {
+  const cat = CATEGORIES[slug];
+  const value = (itemCategory || '').toLowerCase();
+  if (!cat) return value === slug.toLowerCase() || value.includes(slug.toLowerCase());
+  return cat.aliases.some((alias) => value === alias || value.includes(alias));
+}
 
 export async function generateMetadata({ params }: { params: { locale: string; slug: string } }) {
   const cat = CATEGORIES[params.slug];
@@ -51,16 +69,9 @@ export default async function CategoryPage({ params }: { params: { locale: strin
   const isEn = locale === 'en';
   const cat = CATEGORIES[params.slug];
   const catName = cat ? (isEn ? cat.en : cat.zh) : params.slug;
-  const allItems = getFlashItems(locale);
-
-  // Filter by category (case-insensitive match)
-  const filtered = allItems.filter(
-    (item) => item.category.toLowerCase() === params.slug.toLowerCase() ||
-    item.category.toLowerCase().includes(params.slug.toLowerCase())
-  );
-
+  const { items: allItems } = await fetchFlashList(locale, 50);
+  const filtered = allItems.filter((item) => categoryMatches(item.category, params.slug));
   const items = filtered.length > 0 ? filtered : allItems;
-  const allCategories = Object.entries(CATEGORIES);
 
   const categoryJsonLd = {
     '@context': 'https://schema.org',
@@ -81,7 +92,6 @@ export default async function CategoryPage({ params }: { params: { locale: strin
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(categoryJsonLd) }} />
-      {/* Breadcrumb */}
       <nav className="flex items-center gap-2 text-sm text-[var(--text-secondary)] mb-4">
         <Link href={`/${params.locale}`} className="hover:text-blue-500">{isEn ? 'Home' : '首頁'}</Link>
         <span>/</span>
@@ -95,21 +105,23 @@ export default async function CategoryPage({ params }: { params: { locale: strin
         </p>
       </div>
 
-      {/* Category Tags */}
       <div className="flex flex-wrap gap-2 mb-6">
-        {allCategories.map(([slug, names]) => (
-          <Link
-            key={slug}
-            href={`/${params.locale}/category/${slug}`}
-            className={`px-3 py-1.5 text-xs rounded-full border transition-colors ${
-              slug === params.slug
-                ? 'bg-blue-500 text-white border-blue-500'
-                : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-color)] hover:border-blue-500/30'
-            }`}
-          >
-            {isEn ? names.en : names.zh}
-          </Link>
-        ))}
+        {NAV_CATEGORIES.map((slug) => {
+          const names = CATEGORIES[slug];
+          return (
+            <Link
+              key={slug}
+              href={`/${params.locale}/category/${slug}`}
+              className={`px-3 py-1.5 text-xs rounded-full border transition-colors ${
+                slug === params.slug
+                  ? 'bg-blue-500 text-white border-blue-500'
+                  : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-color)] hover:border-blue-500/30'
+              }`}
+            >
+              {isEn ? names.en : names.zh}
+            </Link>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
@@ -117,7 +129,7 @@ export default async function CategoryPage({ params }: { params: { locale: strin
           {items.map((item) => {
             const dotColor = item.level === 'red' ? 'bg-red-500' : item.level === 'orange' ? 'bg-orange-500' : 'bg-blue-500';
             return (
-              <Link key={item.id} href={`/${params.locale}/flash/${item.id}`} className="block group">
+              <Link key={item.id} href={`/${params.locale}/flash/${encodeURIComponent(item.id)}`} className="block group">
                 <div className="flex gap-3 p-4 bg-[var(--bg-secondary)] rounded-lg border border-[var(--border-color)] hover:border-blue-500/30 transition-colors">
                   <div className="flex flex-col items-center pt-1">
                     <div className={`w-2.5 h-2.5 rounded-full ${dotColor}`} />
@@ -136,7 +148,13 @@ export default async function CategoryPage({ params }: { params: { locale: strin
             );
           })}
 
-          {filtered.length === 0 && (
+          {items.length === 0 && (
+            <p className="text-center text-[var(--text-secondary)] py-8">
+              {isEn ? 'No articles in this category yet.' : '此分類暫無文章。'}
+            </p>
+          )}
+
+          {filtered.length === 0 && items.length > 0 && (
             <p className="text-center text-[var(--text-secondary)] py-8">
               {isEn ? 'No articles in this category yet. Showing all news.' : '此分類暫無文章，顯示全部新聞。'}
             </p>

@@ -5,11 +5,16 @@ with slug 'btc-cycle-analysis' and full SEO optimization.
 """
 from __future__ import annotations
 import json
+import os
 import ssl
+import sys
 import urllib.request
 
-SUPABASE_URL = "https://skfpuzlnhkoyifewvisz.supabase.co"
-SUPABASE_KEY = "sb_secret_Q171Gz1WVTsdXa_WZ7ndww_vexjbhXH"
+SUPABASE_URL = os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or ""
+SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_KEY") or ""
+if not SUPABASE_URL or not SUPABASE_KEY:
+    print("ERROR: Set SUPABASE_URL and SUPABASE_SERVICE_KEY environment variables.")
+    sys.exit(1)
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False

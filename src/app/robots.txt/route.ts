@@ -12,9 +12,10 @@ Sitemap: https://www.hashspring.com/news-sitemap.xml
 # Host directive for clarity
 Host: https://www.hashspring.com
 
-# Disallow API routes and internal paths
+# Disallow API routes, admin, and short-link redirects.
+# Do not block /_next/ — crawlers need JS/CSS to render pages.
 Disallow: /api/
-Disallow: /_next/
+Disallow: /admin/
 Disallow: /s/
 
 # Crawl-delay for polite crawling

@@ -8,6 +8,7 @@ import { requestTranslation } from '@/lib/api/translation-provider';
  * GET /api/flash-news?locale=en|zh&category=BTC
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { getSupabaseReadKeys, getSupabaseUrl } from '@/lib/server/supabase';
 import type { FlashItem } from '@/components/FlashFeed';
 import {
   RSS_SOURCES,
@@ -804,10 +805,29 @@ Rules:
 }
 
 // ─── Supabase Reader (优先数据源) ─────────────────────────────
+async function supabaseRead(path: string, revalidate: number): Promise<Response | null> {
+  const supabaseUrl = getSupabaseUrl();
+  const keys = getSupabaseReadKeys();
+  if (!supabaseUrl || keys.length === 0) return null;
+
+  let last: Response | null = null;
+  for (const { key } of keys) {
+    const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+      },
+      next: { revalidate },
+    });
+    last = res;
+    if (res.ok) return res;
+    if (res.status !== 401 && res.status !== 403) return res;
+  }
+  return last;
+}
+
 async function fetchFromSupabase(locale: string, categoryFilter: string | null, offset: number = 0, pageSize: number = 30): Promise<FlashItem[] | null> {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_KEY;
-  if (!supabaseUrl || !supabaseKey) return null;
+  if (!getSupabaseUrl() || getSupabaseReadKeys().length === 0) return null;
 
   try {
     // 直接用 REST API 查询，不需要安装 SDK
@@ -820,16 +840,10 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
       offset: String(offset),
     });
 
-    const res = await fetch(`${supabaseUrl}/rest/v1/flash_news?${params}`, {
-      headers: {
-        'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
-      },
-      next: { revalidate: 15 }, // 15秒缓存
-    });
+    const res = await supabaseRead(`flash_news?${params}`, 15);
 
-    if (!res.ok) {
-      console.warn(`[Flash API] Supabase query failed: ${res.status}`);
+    if (!res || !res.ok) {
+      console.warn(`[Flash API] Supabase query failed: ${res?.status ?? 'unavailable'}`);
       return null;
     }
 
@@ -973,9 +987,7 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
 
 // ─── 按 slug 查单条记录（详情页用） ──────────────────────────
 async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashItem | null> {
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_KEY;
-  if (!supabaseUrl || !supabaseKey) return null;
+  if (!getSupabaseUrl() || getSupabaseReadKeys().length === 0) return null;
 
   try {
     // 从 slug 提取末尾 hash（如 senators-file-bill-...-umvaue → umvaue）
@@ -988,15 +1000,9 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
       limit: '1',
     });
 
-    const res = await fetch(`${supabaseUrl}/rest/v1/flash_news?${params}`, {
-      headers: {
-        'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
-      },
-      next: { revalidate: 60 },
-    });
+    const res = await supabaseRead(`flash_news?${params}`, 60);
 
-    if (!res.ok) return null;
+    if (!res || !res.ok) return null;
     const rows = await res.json();
     if (!rows || rows.length === 0) return null;
 

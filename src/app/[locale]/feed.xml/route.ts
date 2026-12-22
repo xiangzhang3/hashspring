@@ -17,9 +17,14 @@
  * - dc:creator for author attribution (Google News requirement)
  */
 
+import { fetchAnalysisList } from '@/lib/server/articles';
+import { fetchFlashList } from '@/lib/server/flash-content';
+import { supabaseSelect } from '@/lib/server/supabase';
+import { SITE_URL, flashDetailUrl, generateSeoSlug } from '@/lib/seo';
+
 export const revalidate = 120;
 
-const SITE = 'https://www.hashspring.com';
+const SITE = SITE_URL;
 
 interface FlashRow {
   type: 'flash';
@@ -74,107 +79,83 @@ export async function GET(
   const isEn = locale === 'en';
   const isFil = locale === 'fil';
 
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_KEY;
-
   const feedItems: FeedItem[] = [];
 
-  if (supabaseUrl && supabaseKey) {
-    const headers = {
-      apikey: supabaseKey,
-      Authorization: `Bearer ${supabaseKey}`,
-    };
+  const flashResult = await supabaseSelect<FlashRow[]>(
+    'flash_news?select=content_hash,title,title_en,title_zh,title_fil,description,body_en,body_zh,body_fil,link,source,category,level,pub_date&order=pub_date.desc&limit=30',
+    { revalidate: 120 },
+  );
 
-    // ── 1. Fetch flash news ────────────────────────────────
-    try {
-      const flashQs = new URLSearchParams({
-        select: 'content_hash,title,title_en,title_zh,title_fil,description,body_en,body_zh,body_fil,link,source,category,level,pub_date',
-        order: 'pub_date.desc',
-        limit: '30',
+  if (flashResult.ok && Array.isArray(flashResult.data) && flashResult.data.length > 0) {
+    for (const row of flashResult.data) {
+      const itemTitle = isEn
+        ? row.title_en || row.title
+        : isFil
+          ? row.title_fil || row.title_en || row.title
+          : row.title_zh || row.title;
+      const itemDesc = row.description
+        || (isEn ? row.body_en : isFil ? (row.body_fil || row.body_en) : row.body_zh)
+        || '';
+      const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
+      const detailUrl = flashDetailUrl(locale, seoSlug);
+
+      feedItems.push({
+        title: itemTitle || 'Untitled',
+        description: (itemDesc || '').slice(0, 500),
+        link: detailUrl,
+        guid: detailUrl,
+        pubDate: row.pub_date || '',
+        category: row.category || 'Crypto',
+        source: row.source || 'HashSpring',
+        author: 'HashSpring',
+        itemType: 'flash',
       });
-      const res = await fetch(`${supabaseUrl}/rest/v1/flash_news?${flashQs}`, {
-        headers,
-        next: { revalidate: 120 },
-      });
-      if (res.ok) {
-        const rows = await res.json();
-        for (const row of rows) {
-          const itemTitle = isEn
-            ? row.title_en || row.title
-            : isFil
-              ? row.title_fil || row.title_en || row.title
-              : row.title_zh || row.title;
-          const itemDesc = row.description
-            || (isEn ? row.body_en : isFil ? (row.body_fil || row.body_en) : row.body_zh)
-            || '';
-
-          // Build SEO slug for flash detail link
-          const slug = (row.title_en || row.title || '').toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').slice(0, 60);
-          const shortHash = (row.content_hash || '').replace(/^h/, '').slice(0, 8);
-          const seoSlug = slug ? `${slug}-${shortHash}` : row.content_hash;
-
-          feedItems.push({
-            title: itemTitle || 'Untitled',
-            description: (itemDesc || '').slice(0, 500),
-            link: row.link || `${SITE}/${locale}/flash/${encodeURIComponent(seoSlug)}`,
-            guid: row.content_hash ? `${SITE}/news/${row.content_hash}` : row.link || '',
-            pubDate: row.pub_date || '',
-            category: row.category || 'Crypto',
-            source: row.source || 'HashSpring',
-            author: 'HashSpring',
-            itemType: 'flash',
-          });
-        }
-      }
-    } catch (e) {
-      console.warn('[RSS] Flash news fetch failed:', e);
     }
-
-    // ── 2. Fetch analysis articles ─────────────────────────
-    try {
-      const articleQs = new URLSearchParams({
-        select: 'slug,title,title_en,title_fil,excerpt,excerpt_en,excerpt_fil,category,author,source,published_at',
-        is_published: 'eq.true',
-        order: 'published_at.desc',
-        limit: '20',
+  } else {
+    const fallback = await fetchFlashList(locale, 30);
+    for (const item of fallback.items) {
+      const detailUrl = flashDetailUrl(locale, item.id);
+      feedItems.push({
+        title: item.title || 'Untitled',
+        description: (item.body || item.description || '').slice(0, 500),
+        link: detailUrl,
+        guid: detailUrl,
+        pubDate: new Date().toISOString(),
+        category: item.category || 'Crypto',
+        source: item.source || 'HashSpring',
+        author: 'HashSpring',
+        itemType: 'flash',
       });
-      const res = await fetch(`${supabaseUrl}/rest/v1/articles?${articleQs}`, {
-        headers,
-        next: { revalidate: 120 },
-      });
-      if (res.ok) {
-        const rows = await res.json();
-        for (const row of rows) {
-          const itemTitle = isEn
-            ? row.title_en || row.title
-            : isFil
-              ? row.title_fil || row.title_en || row.title
-              : row.title;
-          const itemDesc = isEn
-            ? row.excerpt_en || row.excerpt || ''
-            : isFil
-              ? row.excerpt_fil || row.excerpt_en || row.excerpt || ''
-              : row.excerpt || '';
-          const articleUrl = `${SITE}/${locale}/analysis/${row.slug}`;
-
-          feedItems.push({
-            title: itemTitle || 'Untitled',
-            description: (itemDesc || '').slice(0, 500),
-            link: articleUrl,
-            guid: articleUrl,
-            pubDate: row.published_at || '',
-            category: row.category || 'analysis',
-            source: row.source === 'tuoniaox'
-              ? (isEn ? 'Tuoniaox Archive' : isFil ? 'Tuoniaox Archive' : '鸵鸟区块链存档')
-              : 'HashSpring',
-            author: row.author || 'HashSpring Desk',
-            itemType: 'article',
-          });
-        }
-      }
-    } catch (e) {
-      console.warn('[RSS] Articles fetch failed:', e);
     }
+  }
+
+  const articleResult = await fetchAnalysisList(20, 0);
+  for (const row of articleResult.articles) {
+    const itemTitle = isEn
+      ? row.title_en || row.title
+      : isFil
+        ? row.title_fil || row.title_en || row.title
+        : row.title;
+    const itemDesc = isEn
+      ? row.excerpt_en || row.excerpt || ''
+      : isFil
+        ? row.excerpt_fil || row.excerpt_en || row.excerpt || ''
+        : row.excerpt || '';
+    const articleUrl = `${SITE}/${locale}/analysis/${row.slug}`;
+
+    feedItems.push({
+      title: itemTitle || 'Untitled',
+      description: (itemDesc || '').slice(0, 500),
+      link: articleUrl,
+      guid: articleUrl,
+      pubDate: row.published_at || '',
+      category: row.category || 'analysis',
+      source: row.source === 'tuoniaox'
+        ? (isEn ? 'Tuoniaox Archive' : isFil ? 'Tuoniaox Archive' : '鸵鸟区块链存档')
+        : 'HashSpring',
+      author: row.author || 'HashSpring Desk',
+      itemType: 'article',
+    });
   }
 
   // ── 3. Sort by date (newest first) and limit to 50 ─────

@@ -13,11 +13,10 @@ const CoinGeckoTrending = dynamic(() => import('@/components/CoinGeckoTrending')
 import type { FlashItem } from '@/components/FlashFeed';
 import { getHomepageCuration } from '@/lib/server/homepage-curation';
 import { localizeArticleList } from '@/lib/server/article-localization';
+import { fetchAnalysisList } from '@/lib/server/articles';
+import { fetchFlashList } from '@/lib/server/flash-content';
 
 export const revalidate = 120;
-
-const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 interface Article {
   id: number;
@@ -154,66 +153,13 @@ function getEditorialKicker(article: Article | undefined, locale: Locale) {
 }
 
 async function fetchArticles(limit = 8): Promise<Article[]> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
-
-  try {
-    const url = new URL(`${SUPABASE_URL}/rest/v1/articles`);
-    url.searchParams.set('select', 'id,slug,title,excerpt,title_en,excerpt_en,cover_image,category,author,tags,published_at,read_time,views,char_count,source');
-    url.searchParams.set('category', 'eq.analysis');
-    url.searchParams.set('is_published', 'eq.true');
-    url.searchParams.set('order', 'published_at.desc');
-    url.searchParams.set('limit', String(limit));
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      next: { revalidate: 120 },
-    });
-
-    if (!res.ok) return [];
-    return await res.json();
-  } catch {
-    return [];
-  }
+  const { articles } = await fetchAnalysisList(limit, 0);
+  return articles as Article[];
 }
 
 async function fetchHomepageFlash(locale: Locale, limit = 8): Promise<FlashItem[]> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) return [];
-
-  try {
-    const url = new URL(`${SUPABASE_URL}/rest/v1/flash_news`);
-    url.searchParams.set('select', 'content_hash,title,title_en,title_zh,title_fil,description,source,category,level,pub_date,analysis');
-    url.searchParams.set('order', 'pub_date.desc');
-    url.searchParams.set('limit', String(limit));
-
-    const res = await fetch(url.toString(), {
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: `Bearer ${SUPABASE_KEY}`,
-      },
-      next: { revalidate: 30 },
-    });
-
-    if (!res.ok) return [];
-    const rows: FlashRow[] = await res.json();
-
-    // 首页 SSR 不直接相信历史 title_zh：旧数据可能为空或仍为英文。
-    // 中文站遇到这种记录时，改由 /api/flash-news 客户端刷新统一完成中文兜底。
-    return rows.map((row) => ({
-      id: generateSeoSlug(row.title_en || row.title || '', row.content_hash),
-      level: row.level === 'red' || row.level === 'orange' || row.level === 'blue' ? row.level : 'blue',
-      time: relativeTime(row.pub_date, locale),
-      title: cleanTitle(locale === 'zh' ? (row.title_zh || row.title) : locale === 'fil' ? (row.title_fil || row.title_en || row.title) : (row.title_en || row.title)),
-      description: row.description ? row.description.slice(0, 120).trim() : undefined,
-      analysis: row.analysis || undefined,
-      category: row.category || 'Crypto',
-      source: row.source || undefined,
-    }));
-  } catch {
-    return [];
-  }
+  const { items } = await fetchFlashList(locale, limit);
+  return items;
 }
 
 export async function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {

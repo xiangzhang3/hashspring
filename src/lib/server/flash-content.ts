@@ -1,0 +1,239 @@
+import { NextRequest } from 'next/server';
+import type { FlashItem } from '@/components/FlashFeed';
+import { extractShortHash, generateSeoSlug } from '@/lib/seo';
+import { supabaseSelect } from '@/lib/server/supabase';
+
+export type FlashLookup =
+  | { status: 'ok'; item: FlashItem; source: 'supabase' | 'fallback' }
+  | { status: 'missing' }
+  | { status: 'unavailable' };
+
+interface FlashRow {
+  content_hash: string;
+  title: string;
+  title_en: string;
+  title_zh: string;
+  title_fil?: string | null;
+  description: string;
+  description_en?: string | null;
+  description_zh?: string | null;
+  description_fil?: string | null;
+  body_en?: string | null;
+  body_zh?: string | null;
+  body_fil?: string | null;
+  link?: string | null;
+  source?: string | null;
+  category?: string | null;
+  level?: string | null;
+  pub_date?: string | null;
+  analysis?: string | null;
+  comment?: string | null;
+}
+
+const FLASH_SELECT =
+  'content_hash,title,title_en,title_zh,title_fil,description,description_en,description_zh,description_fil,body_en,body_zh,body_fil,link,source,category,level,pub_date,analysis,comment';
+
+function cleanTitle(text: string): string {
+  return text ? text.replace(/[.。．]+\s*$/, '').trim() : text;
+}
+
+function sanitizeBody(raw: string): string {
+  if (!raw) return '';
+  let text = raw;
+  text = text.replace(/<script[\s\S]*?<\/script>/gi, '');
+  text = text.replace(/<style[\s\S]*?<\/style>/gi, '');
+  text = text.replace(/\{[\s]*"@context"\s*:\s*"https?:\/\/schema\.org"[\s\S]*?\}(?:\s*\})*\s*/g, '');
+  text = text.replace(/<[^>]+>/g, '');
+  text = text.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ');
+  text = text.replace(/\n{3,}/g, '\n\n').trim();
+  return text.length < 20 ? '' : text;
+}
+
+function relativeTime(pubDate: string, locale: string): string {
+  try {
+    const diff = Date.now() - new Date(pubDate).getTime();
+    const mins = Math.floor(diff / 60000);
+    const hours = Math.floor(diff / 3600000);
+    const days = Math.floor(diff / 86400000);
+    if (locale === 'zh') {
+      if (mins < 1) return '刚刚';
+      if (mins < 60) return `${mins}分鐘前`;
+      if (hours < 24) return `${hours}小時前`;
+      return `${days}天前`;
+    }
+    if (mins < 1) return 'now';
+    if (mins < 60) return `${mins}m ago`;
+    if (hours < 24) return `${hours}h ago`;
+    return `${days}d ago`;
+  } catch {
+    return locale === 'zh' ? '剛剛' : 'now';
+  }
+}
+
+function localizedTitle(row: FlashRow, locale: string): string {
+  if (locale === 'zh') return cleanTitle(row.title_zh || row.title || row.title_en || '');
+  if (locale === 'fil') return cleanTitle(row.title_fil || row.title_en || row.title || '');
+  return cleanTitle(row.title_en || row.title || '');
+}
+
+function localizedBody(row: FlashRow, locale: string): string {
+  const preferred =
+    locale === 'zh'
+      ? row.description_zh || row.body_zh || row.description
+      : locale === 'fil'
+        ? row.description_fil || row.body_fil || row.description_en || row.body_en || row.description
+        : row.description_en || row.body_en || row.description;
+  let body = sanitizeBody(preferred || '');
+  if (!body) {
+    body = sanitizeBody(
+      locale === 'zh' ? row.body_zh || row.body_en || '' : row.body_en || row.body_zh || '',
+    );
+  }
+  if (!body && (row.analysis || row.comment)) {
+    body = [row.analysis, row.comment].filter(Boolean).join('\n\n');
+  }
+  return body;
+}
+
+export function flashRowToItem(row: FlashRow, locale: string): FlashItem {
+  const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
+  const body = localizedBody(row, locale);
+  let desc = (row.description || body || '').split('\n\n📰')[0].trim();
+  if (desc.length > 160) desc = `${desc.slice(0, 157)}...`;
+  const level = row.level === 'red' || row.level === 'orange' || row.level === 'blue' ? row.level : 'blue';
+  return {
+    id: seoSlug,
+    level,
+    time: relativeTime(row.pub_date || '', locale),
+    title: localizedTitle(row, locale) || seoSlug,
+    description: desc || undefined,
+    body: body || desc || undefined,
+    analysis: row.analysis || undefined,
+    comment: row.comment || undefined,
+    category: row.category || 'Crypto',
+    source: row.source || undefined,
+    link: row.link || undefined,
+  };
+}
+
+function rowMatchesSlug(row: FlashRow, slug: string): boolean {
+  const decoded = decodeURIComponent(slug);
+  const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
+  if (decoded === seoSlug || decoded === row.content_hash) return true;
+  const shortHash = extractShortHash(decoded);
+  const hash = (row.content_hash || '').replace(/^h/, '');
+  return Boolean(shortHash) && (hash.startsWith(shortHash) || hash.includes(shortHash) || seoSlug.endsWith(`-${shortHash}`));
+}
+
+async function fetchFallbackList(locale: string, limit: number): Promise<FlashItem[] | null> {
+  try {
+    const { GET } = await import('@/app/api/flash-news/route');
+    const url = new URL('https://www.hashspring.com/api/flash-news');
+    url.searchParams.set('locale', locale);
+    url.searchParams.set('limit', String(Math.min(50, Math.max(10, limit))));
+    const response = await GET(new NextRequest(url));
+    if (!response.ok) return null;
+    const data = await response.json();
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchFallbackBySlug(slug: string, locale: string): Promise<FlashLookup> {
+  try {
+    const { GET } = await import('@/app/api/flash-news/route');
+    const url = new URL('https://www.hashspring.com/api/flash-news');
+    url.searchParams.set('slug', slug);
+    url.searchParams.set('locale', locale);
+    const response = await GET(new NextRequest(url));
+    if (response.status === 404) {
+      const list = await fetchFallbackList(locale, 50);
+      if (!list) return { status: 'unavailable' };
+      const decoded = decodeURIComponent(slug);
+      const shortHash = extractShortHash(decoded);
+      const match = list.find(
+        (item) =>
+          item.id === decoded ||
+          item.id.endsWith(`-${shortHash}`) ||
+          item.id === shortHash,
+      );
+      return match ? { status: 'ok', item: match, source: 'fallback' } : { status: 'missing' };
+    }
+    if (!response.ok) return { status: 'unavailable' };
+    const item = await response.json();
+    if (item && item.id) return { status: 'ok', item, source: 'fallback' };
+    return { status: 'missing' };
+  } catch {
+    return { status: 'unavailable' };
+  }
+}
+
+export async function fetchFlashList(locale: string, limit = 30): Promise<{ items: FlashItem[]; unavailable: boolean }> {
+  const result = await supabaseSelect<FlashRow[]>(
+    `flash_news?select=${FLASH_SELECT}&order=pub_date.desc&limit=${limit}`,
+    { revalidate: 30 },
+  );
+  if (result.ok && Array.isArray(result.data) && result.data.length > 0) {
+    return { items: result.data.map((row) => flashRowToItem(row, locale)), unavailable: false };
+  }
+
+  const fallback = await fetchFallbackList(locale, limit);
+  if (fallback && fallback.length > 0) {
+    return { items: fallback.slice(0, limit), unavailable: false };
+  }
+  return { items: [], unavailable: !result.ok };
+}
+
+export async function fetchFlashBySlug(slug: string, locale: string): Promise<FlashLookup> {
+  const decoded = decodeURIComponent(slug);
+  const shortHash = extractShortHash(decoded);
+  const filters = [
+    `flash_news?select=${FLASH_SELECT}&content_hash=eq.${encodeURIComponent(decoded)}&limit=1`,
+  ];
+  if (shortHash && shortHash !== decoded) {
+    filters.push(
+      `flash_news?select=${FLASH_SELECT}&content_hash=like.*${encodeURIComponent(shortHash)}&limit=5`,
+    );
+  } else if (shortHash) {
+    filters.push(
+      `flash_news?select=${FLASH_SELECT}&content_hash=like.*${encodeURIComponent(shortHash)}&limit=5`,
+    );
+  }
+
+  let sawUnavailable = false;
+  for (const query of filters) {
+    const result = await supabaseSelect<FlashRow[]>(query, { revalidate: 60 });
+    if (!result.ok) {
+      sawUnavailable = true;
+      continue;
+    }
+    const rows = Array.isArray(result.data) ? result.data : [];
+    const match = rows.find((row) => rowMatchesSlug(row, decoded)) || (rows.length === 1 ? rows[0] : null);
+    if (match) {
+      return { status: 'ok', item: flashRowToItem(match, locale), source: 'supabase' };
+    }
+  }
+
+  const fallback = await fetchFallbackBySlug(decoded, locale);
+  if (fallback.status === 'ok') return fallback;
+  if (sawUnavailable) {
+    // Hash-only and historical URLs can exist only in the database.
+    // A live fallback miss is not enough to treat them as gone.
+    const looksLikeSeoSlug = /-[a-z0-9]{4,10}$/i.test(decoded);
+    if (!looksLikeSeoSlug) return { status: 'unavailable' };
+    if (fallback.status === 'missing') return { status: 'missing' };
+    return { status: 'unavailable' };
+  }
+  return fallback.status === 'missing' ? { status: 'missing' } : { status: 'unavailable' };
+}
+
+export async function fetchFlashSitemapRows(limit = 500, offset = 0): Promise<Array<{ content_hash: string; title_en: string; title: string; pub_date: string }>> {
+  const result = await supabaseSelect<Array<{ content_hash: string; title_en: string; title: string; pub_date: string }>>(
+    `flash_news?select=content_hash,title_en,title,pub_date&order=pub_date.desc&limit=${limit}&offset=${offset}`,
+    { revalidate: 600 },
+  );
+  if (result.ok && Array.isArray(result.data)) return result.data;
+  return [];
+}

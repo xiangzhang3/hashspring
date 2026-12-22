@@ -14,6 +14,7 @@ interface Props {
   locale: Locale;
   articleId: string;
   dict: Dictionary;
+  initialArticle?: FlashItem | null;
 }
 
 // ── Coin keyword detection for inline links ──
@@ -89,7 +90,8 @@ function extractDomain(url: string): string {
 
 function findArticleById(items: FlashItem[], id: string) {
   const decodedId = decodeURIComponent(id);
-  const idx = items.findIndex(item => item.id === decodedId);
+  const shortHash = decodedId.match(/-([a-z0-9]{4,10})$/i)?.[1] || decodedId;
+  const idx = items.findIndex(item => item.id === decodedId || item.id.endsWith(`-${shortHash}`) || item.id === shortHash);
   if (idx !== -1) {
     return {
       article: items[idx],
@@ -104,27 +106,35 @@ function findArticleById(items: FlashItem[], id: string) {
   return { article: null, prevArticle: null, nextArticle: null, related: [], moreNews: items.slice(0, 5) };
 }
 
-export default function FlashDetailClient({ locale, articleId, dict }: Props) {
+function paragraphsFromBody(body?: string): string[] {
+  const cleanBody = sanitizeBody(body || '');
+  if (cleanBody.length <= 30) return [];
+  return cleanBody.split(/\n\s*\n/).map((p: string) => p.trim()).filter((p: string) => p.length > 0);
+}
+
+export default function FlashDetailClient({ locale, articleId, dict, initialArticle = null }: Props) {
   const isEn = locale === 'en';
-  const [article, setArticle] = useState<FlashItem | null>(null);
+  const [article, setArticle] = useState<FlashItem | null>(initialArticle);
   const [prevArticle, setPrevArticle] = useState<FlashItem | null>(null);
   const [nextArticle, setNextArticle] = useState<FlashItem | null>(null);
   const [related, setRelated] = useState<FlashItem[]>([]);
   const [moreNews, setMoreNews] = useState<FlashItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialArticle);
   const [error, setError] = useState(false);
-  const [summaryParagraphs, setSummaryParagraphs] = useState<string[]>([]);
+  const [summaryParagraphs, setSummaryParagraphs] = useState<string[]>(() => paragraphsFromBody(initialArticle?.body || initialArticle?.description));
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(false);
-    setArticle(null);
-    setSummaryParagraphs([]);
-    setPrevArticle(null);
-    setNextArticle(null);
+    if (!initialArticle) {
+      setLoading(true);
+      setError(false);
+      setArticle(null);
+      setSummaryParagraphs([]);
+      setPrevArticle(null);
+      setNextArticle(null);
+    }
     async function fetchData() {
       let foundArticle: FlashItem | null = null;
       let relatedItems: FlashItem[] = [];
@@ -175,13 +185,15 @@ export default function FlashDetailClient({ locale, articleId, dict }: Props) {
         setRelated(relatedItems.length > 0 ? relatedItems : moreItems);
         setMoreNews(moreItems);
         setLoading(false);
+        setSummaryParagraphs(paragraphsFromBody(foundArticle.body || foundArticle.description));
+        return;
+      }
 
-        // 使用 Supabase 中保存的原文正文
-        const cleanBody = sanitizeBody(foundArticle.body || '');
-        if (cleanBody.length > 30) {
-          const paragraphs = cleanBody.split(/\n\s*\n/).map((p: string) => p.trim()).filter((p: string) => p.length > 0);
-          setSummaryParagraphs(paragraphs);
-        }
+      if (initialArticle) {
+        setArticle(initialArticle);
+        setRelated(moreItems);
+        setMoreNews(moreItems);
+        setLoading(false);
         return;
       }
 
@@ -190,7 +202,7 @@ export default function FlashDetailClient({ locale, articleId, dict }: Props) {
     }
     fetchData();
     return () => { cancelled = true; };
-  }, [locale, articleId]);
+  }, [locale, articleId, initialArticle]);
 
   // Loading state
   if (loading) {

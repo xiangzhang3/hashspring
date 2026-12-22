@@ -2,6 +2,9 @@ import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { Sidebar } from '@/components/Sidebar';
 import LiveFlashFeed from '@/components/LiveFlashFeed';
+import { fetchFlashList } from '@/lib/server/flash-content';
+
+export const revalidate = 30;
 
 export async function generateMetadata({ params }: { params: { locale: string } }) {
   const locale = params.locale as Locale;
@@ -14,7 +17,7 @@ export async function generateMetadata({ params }: { params: { locale: string } 
     description,
     alternates: {
       canonical: `https://www.hashspring.com/${locale}/flashnews`,
-      languages: { en: '/en/flashnews', zh: '/zh/flashnews', 'x-default': '/en/flashnews' },
+      languages: { en: '/en/flashnews', zh: '/zh/flashnews', fil: '/fil/flashnews', 'x-default': '/en/flashnews' },
     },
     openGraph: {
       title: `${dict.nav[1]} | HashSpring`,
@@ -43,6 +46,7 @@ export default async function FlashNewsPage({ params }: { params: { locale: stri
   const locale = params.locale as Locale;
   const dict = await getDictionary(locale);
   const isEn = locale === 'en';
+  const { items: initialItems } = await fetchFlashList(locale, 30);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
@@ -74,9 +78,8 @@ export default async function FlashNewsPage({ params }: { params: { locale: stri
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
         <div>
-          {/* Use LiveFlashFeed to auto-fetch real data on mount */}
           <LiveFlashFeed
-            initialItems={[]}
+            initialItems={initialItems}
             locale={locale}
             adLabel={dict.adLabel}
           />
