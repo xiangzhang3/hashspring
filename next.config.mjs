@@ -10,7 +10,16 @@ const nextConfig = {
       { protocol: 'https', hostname: 'www.google.com' },
     ],
   },
-  // DNS 已配置 hashspring.com → www.hashspring.com，不在 Next.js 层做域名重定向
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'hashspring.com' }],
+        destination: 'https://www.hashspring.com/:path*',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {

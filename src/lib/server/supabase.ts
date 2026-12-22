@@ -42,9 +42,13 @@ export function getSupabaseConfigStatus() {
   };
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function supabaseSelect<T>(
   pathAndQuery: string,
-  init?: { revalidate?: number; timeoutMs?: number },
+  init?: { revalidate?: number; timeoutMs?: number; retries?: number },
 ): Promise<SupabaseReadResult<T>> {
   const url = getSupabaseUrl();
   const keys = getSupabaseReadKeys();
@@ -53,32 +57,48 @@ export async function supabaseSelect<T>(
   }
 
   const query = pathAndQuery.replace(/^\//, '');
+  const timeoutMs = init?.timeoutMs ?? 8000;
+  const retries = Math.max(0, init?.retries ?? 1);
   let lastStatus = 0;
   let lastSource: 'service' | 'anon' | 'none' = 'none';
 
   for (const { key, source } of keys) {
     lastSource = source;
-    try {
-      const res = await fetch(`${url}/rest/v1/${query}`, {
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-        },
-        next: init?.revalidate != null ? { revalidate: init.revalidate } : undefined,
-        signal: AbortSignal.timeout(init?.timeoutMs ?? 8000),
-      });
-      lastStatus = res.status;
-      if (res.ok) {
-        const data = (await res.json()) as T;
-        return { ok: true, status: res.status, data, keySource: source };
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      try {
+        const res = await fetch(`${url}/rest/v1/${query}`, {
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+          },
+          next: init?.revalidate != null ? { revalidate: init.revalidate } : undefined,
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        lastStatus = res.status;
+        if (res.ok) {
+          const data = (await res.json()) as T;
+          return { ok: true, status: res.status, data, keySource: source };
+        }
+        // Auth failures will not recover by retrying the same key.
+        if (res.status === 401 || res.status === 403) {
+          break;
+        }
+        // Retry transient upstream errors, then try the next configured key.
+        if (res.status >= 500 && attempt < retries) {
+          await sleep(150 * (attempt + 1));
+          continue;
+        }
+        if (res.status >= 500) {
+          break;
+        }
+        return { ok: false, status: res.status, data: null, unavailable: true, keySource: source };
+      } catch {
+        lastStatus = 0;
+        if (attempt < retries) {
+          await sleep(150 * (attempt + 1));
+          continue;
+        }
       }
-      // Auth failures: try the next configured read key.
-      if (res.status === 401 || res.status === 403) {
-        continue;
-      }
-      return { ok: false, status: res.status, data: null, unavailable: true, keySource: source };
-    } catch {
-      lastStatus = 0;
     }
   }
 

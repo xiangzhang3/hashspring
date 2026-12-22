@@ -2,7 +2,7 @@
  * IndexNow API endpoint
  *
  * Called by the worker (or cron) after new content is published to Supabase.
- * Notifies Bing/Yandex/Google (via IndexNow protocol) of new URLs
+ * Notifies IndexNow engines (Bing, Yandex, and others; not Google) of new URLs
  * so they get crawled and indexed within minutes instead of days.
  *
  * POST /api/indexnow

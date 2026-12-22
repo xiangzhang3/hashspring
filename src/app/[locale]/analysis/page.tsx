@@ -3,12 +3,15 @@ import Image from 'next/image';
 
 import { Sidebar } from '@/components/Sidebar';
 import { localizeArticleList } from '@/lib/server/article-localization';
-import { fetchAnalysisList, type ArticleRecord } from '@/lib/server/articles';
+import { fetchAnalysisList, probeAnalysisStore, type ArticleRecord } from '@/lib/server/articles';
 import { supabaseSelect } from '@/lib/server/supabase';
+import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
+import { unstable_noStore as noStore } from 'next/cache';
 
-export const revalidate = 120;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 // ── Featured article curation ──
 // Pin a specific article as the #1 featured (by title keyword match)
@@ -20,10 +23,9 @@ const EXCLUDED_FROM_HERO: string[] = [
 
 type Article = ArticleRecord;
 
-async function fetchArticles(page = 1, pageSize = 30): Promise<Article[]> {
+async function fetchArticles(page = 1, pageSize = 30): Promise<{ articles: Article[]; unavailable: boolean }> {
   const offset = (page - 1) * pageSize;
-  const { articles } = await fetchAnalysisList(pageSize, offset);
-  return articles;
+  return fetchAnalysisList(pageSize, offset);
 }
 
 async function fetchPinnedArticle(titleKeyword: string): Promise<Article | null> {
@@ -98,6 +100,8 @@ function getSourceLabel(article: Article, locale: Locale): string {
 export async function generateMetadata({ params }: { params: { locale: string } }) {
   const locale = params.locale as Locale;
   const isEn = locale === 'en';
+  const store = await probeAnalysisStore();
+  if (store === 'unavailable') noStore();
   const title = isEn
     ? 'Bitcoin & Crypto Market Cycle Analysis 2025-2026 | Expert Research — HashSpring'
     : '比特币与加密市场周期分析 2025-2026 | 专家深度研究 — HashSpring';
@@ -119,6 +123,7 @@ export async function generateMetadata({ params }: { params: { locale: string } 
       url: `https://www.hashspring.com/${locale}/analysis`,
       siteName: 'HashSpring',
     },
+    robots: store === 'unavailable' ? NOINDEX_ROBOTS : { index: true, follow: true },
   };
 }
 
@@ -131,16 +136,24 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
   let rawArticles: Article[] = [];
   let totalCount = 0;
   let pinnedRaw: Article | null = null;
+  let unavailable = false;
 
   try {
-    [rawArticles, totalCount, pinnedRaw] = await Promise.all([
+    const [listResult, count, pinned] = await Promise.all([
       fetchArticles(currentPage, pageSize),
       fetchArticleCount(),
       currentPage === 1 ? fetchPinnedArticle(PINNED_FEATURED_TITLE) : Promise.resolve(null),
     ]);
+    rawArticles = listResult.articles;
+    unavailable = listResult.unavailable;
+    totalCount = count;
+    pinnedRaw = pinned;
   } catch (err) {
     console.error('[AnalysisPage] Data fetch failed:', err);
+    unavailable = true;
   }
+
+  if (unavailable) noStore();
 
   const articles = await localizeArticleList(rawArticles, locale);
   const isEn = locale === 'en';
@@ -336,9 +349,10 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
 
             {articles.length === 0 && (
               <div className="rounded-[24px] border border-[var(--border-color)] bg-[var(--bg-secondary)] px-6 py-16 text-center">
-                <p className="text-4xl">.</p>
                 <p className="mt-3 text-[var(--text-secondary)]">
-                  {isEn ? 'Analysis articles are loading.' : '分析内容正在加载。'}
+                  {unavailable
+                    ? (isEn ? 'Analysis is temporarily unavailable.' : '分析内容暂时无法加载。')
+                    : (isEn ? 'No analysis articles are published yet.' : '暂无已发布的分析文章。')}
                 </p>
               </div>
             )}

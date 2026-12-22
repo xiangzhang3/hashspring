@@ -2,8 +2,9 @@
 """
 HashSpring SEO Push Script
 Fetches all URLs from Supabase (flash_news + articles) and submits to:
-1. IndexNow (Bing/Yandex/Google)
-2. Google Search Console ping via sitemap
+1. IndexNow (Bing, Yandex, Naver, Seznam, and other IndexNow engines)
+Google does not support IndexNow. Google and Bing sitemap discovery should
+be done in Search Console / Bing Webmaster Tools, not via retired ping URLs.
 Covers all 3 locales: en, zh, fil
 """
 
@@ -167,32 +168,13 @@ def submit_indexnow(urls):
     return success
 
 
-def ping_google_sitemap():
-    """Ping Google to re-crawl sitemaps."""
-    print("\n🔔 Pinging Google sitemap...")
-    sitemaps = [
-        f"{SITE_URL}/sitemap.xml",
-        f"{SITE_URL}/news-sitemap.xml",
-    ]
-    for sm in sitemaps:
-        ping_url = f"https://www.google.com/ping?sitemap={urllib.parse.quote(sm, safe='')}"
-        try:
-            req = urllib.request.Request(ping_url)
-            with urllib.request.urlopen(req, context=ctx, timeout=15) as resp:
-                print(f"  ✓ {sm} → HTTP {resp.status}")
-        except Exception as e:
-            print(f"  ✗ {sm} → {e}")
-
-    # Also ping Bing
-    print("\n🔔 Pinging Bing sitemap...")
-    for sm in sitemaps:
-        ping_url = f"https://www.bing.com/ping?sitemap={urllib.parse.quote(sm, safe='')}"
-        try:
-            req = urllib.request.Request(ping_url)
-            with urllib.request.urlopen(req, context=ctx, timeout=15) as resp:
-                print(f"  ✓ {sm} → HTTP {resp.status}")
-        except Exception as e:
-            print(f"  ✗ {sm} → {e}")
+def print_sitemap_followup():
+    """Google retired sitemap ping in 2023. Bing ping is also obsolete."""
+    print("\n🗺  Sitemap follow-up (manual, do not ping):")
+    print("   Google Search Console: submit https://www.hashspring.com/sitemap.xml")
+    print("   Google Search Console: submit https://www.hashspring.com/news-sitemap.xml")
+    print("   Bing Webmaster Tools: submit the same sitemap URLs")
+    print("   IndexNow does not notify Google.")
 
 
 def main():
@@ -211,14 +193,12 @@ def main():
     # Submit to IndexNow
     submit_indexnow(urls)
 
-    # Ping Google & Bing sitemaps
-    ping_google_sitemap()
+    print_sitemap_followup()
 
     print("\n" + "=" * 60)
     print("✅ SEO push complete!")
     print(f"   {len(urls)} URLs submitted to IndexNow")
-    print("   Sitemaps pinged to Google & Bing")
-    print("   Next: verify in Google Search Console")
+    print("   Next: submit sitemaps in Google Search Console and Bing Webmaster Tools")
     print("=" * 60)
 
 

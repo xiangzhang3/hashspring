@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { fetchArticleSitemapRows } from '@/lib/server/articles';
 import { fetchFlashList, fetchFlashSitemapRows } from '@/lib/server/flash-content';
+import { unavailableResponse } from '@/lib/server/unavailable';
 import {
   SITE_LOCALES,
   SITE_URL,
@@ -97,7 +98,12 @@ export async function GET() {
   }
 
   const articles = await fetchArticleSitemapRows(2000);
-  for (const row of articles) {
+  if (articles.unavailable) {
+    // Publishing a sitemap that silently drops every analysis URL can cause
+    // crawlers to treat those pages as gone. Ask them to retry instead.
+    return unavailableResponse('sitemap');
+  }
+  for (const row of articles.rows) {
     const lastmod = isoDate(row.published_at);
     for (const locale of SITE_LOCALES) {
       pages.push({
@@ -122,7 +128,9 @@ ${pages.map((p) => `  <url>
   return new NextResponse(xml, {
     headers: {
       'Content-Type': 'application/xml',
-      'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+      'Cache-Control': articles.rows.length > 0
+        ? 'public, max-age=600, s-maxage=600'
+        : 'no-store',
     },
   });
 }

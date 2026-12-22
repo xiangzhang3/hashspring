@@ -126,7 +126,16 @@ function rowMatchesSlug(row: FlashRow, slug: string): boolean {
   return Boolean(shortHash) && (hash.startsWith(shortHash) || hash.includes(shortHash) || seoSlug.endsWith(`-${shortHash}`));
 }
 
+const FALLBACK_TTL_MS = 60_000;
+const fallbackListCache = new Map<string, { expires: number; items: FlashItem[] }>();
+
 async function fetchFallbackList(locale: string, limit: number): Promise<FlashItem[] | null> {
+  const cacheKey = `${locale}:${Math.min(50, Math.max(10, limit))}`;
+  const cached = fallbackListCache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) {
+    return cached.items;
+  }
+
   try {
     const { GET } = await import('@/app/api/flash-news/route');
     const url = new URL('https://www.hashspring.com/api/flash-news');
@@ -135,7 +144,9 @@ async function fetchFallbackList(locale: string, limit: number): Promise<FlashIt
     const response = await GET(new NextRequest(url));
     if (!response.ok) return null;
     const data = await response.json();
-    return Array.isArray(data) ? data : null;
+    if (!Array.isArray(data)) return null;
+    fallbackListCache.set(cacheKey, { expires: Date.now() + FALLBACK_TTL_MS, items: data });
+    return data;
   } catch {
     return null;
   }

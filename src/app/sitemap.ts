@@ -70,7 +70,7 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
 
   // ── Sitemap 1: Analysis articles ──
   if (id === 1) {
-    const rows = await fetchArticleSitemapRows(2000);
+    const { rows } = await fetchArticleSitemapRows(2000);
     const pages: MetadataRoute.Sitemap = [];
     for (const row of rows) {
       const pubDate = row.published_at ? new Date(row.published_at) : now;

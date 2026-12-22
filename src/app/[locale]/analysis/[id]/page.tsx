@@ -9,8 +9,11 @@ import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, ty
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { analysisDetailUrl } from '@/lib/seo';
+import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
+import { unstable_noStore as noStore } from 'next/cache';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -99,11 +102,12 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   }
 
   if (lookup.status === 'unavailable') {
+    noStore();
     const canonicalUrl = analysisDetailUrl(params.locale, params.id);
     return {
       title: 'Analysis temporarily unavailable | HashSpring',
       alternates: { canonical: canonicalUrl },
-      robots: { index: true, follow: true },
+      robots: NOINDEX_ROBOTS,
     };
   }
 
@@ -167,6 +171,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const lookup = await fetchArticleBySlug(params.id);
   if (lookup.status === 'missing') notFound();
   if (lookup.status === 'unavailable') {
+    noStore();
     return (
       <div className="mx-auto max-w-3xl px-4 py-16">
         <h1 className="text-3xl font-semibold tracking-tight">

@@ -3,10 +3,10 @@
 HashSpring RSS Syndication Script
 
 Pushes RSS feeds to major news aggregators and syndication hubs:
-1. PubSubHubbub (Google) — real-time feed notification
-2. Bing Webmaster — ping sitemap + feed
-3. IndexNow — push new article URLs
-4. Ping-o-Matic — notify blog directories
+1. PubSubHubbub / WebSub — real-time feed notification
+2. IndexNow — push new article URLs to IndexNow engines (not Google)
+3. Ping-o-Matic — notify blog directories
+Google sitemap ping was retired in 2023; submit sitemaps in Search Console instead.
 
 Usage:
   python3 scripts/rss_syndicate.py              # Push all locales
@@ -29,13 +29,10 @@ INDEXNOW_KEY = "hashspring2026indexnow"
 PUBSUBHUBBUB_HUB = "https://pubsubhubbub.appspot.com/"
 
 # ── Ping endpoints ─────────────────────────────────────────
+# Do not call google.com/ping or bing.com/ping: those sitemap ping APIs are retired.
 PING_ENDPOINTS = [
-    # Ping-o-Matic (notifies Google Blog Search, Bing, etc.)
+    # Ping-o-Matic (blog directory notification)
     "https://rpc.pingomatic.com/",
-    # Google ping
-    "https://www.google.com/ping?sitemap={sitemap_url}",
-    # Bing ping
-    "https://www.bing.com/ping?sitemap={sitemap_url}",
 ]
 
 # ── IndexNow endpoints ─────────────────────────────────────
@@ -73,25 +70,12 @@ def push_pubsubhubbub(feed_url: str, dry_run: bool = False) -> bool:
 
 
 def ping_search_engines(locale: str, dry_run: bool = False) -> int:
-    """Ping Google and Bing with sitemap URLs."""
-    sitemap_url = f"{SITE}/sitemap.xml"
-    news_sitemap_url = f"{SITE}/news-sitemap.xml"
+    """Notify blog directories. Sitemap submission belongs in GSC / Bing Webmaster."""
     success = 0
 
     for url_template in PING_ENDPOINTS:
         if "{sitemap_url}" in url_template:
-            for smap in [sitemap_url, news_sitemap_url]:
-                ping_url = url_template.format(sitemap_url=parse.quote(smap, safe=""))
-                if dry_run:
-                    print(f"  [DRY RUN] Ping: {ping_url}")
-                    success += 1
-                    continue
-                try:
-                    resp = request.urlopen(ping_url, timeout=10)
-                    print(f"  ✅ Ping ({smap}): HTTP {resp.getcode()}")
-                    success += 1
-                except Exception as e:
-                    print(f"  ❌ Ping ({smap}): {e}")
+            continue
         else:
             # XML-RPC ping (Ping-o-Matic)
             site_name = "HashSpring"
@@ -217,9 +201,10 @@ def main():
     print("     https://publishercenter.google.com/")
     print(f"     → Add publication, RSS: {SITE}/en/feed.xml")
     print()
-    print("  2. Bing Webmaster Tools:")
-    print("     https://www.bing.com/webmasters/")
-    print(f"     → Submit sitemap: {SITE}/sitemap.xml")
+    print("  2. Google Search Console and Bing Webmaster Tools:")
+    print("     Submit https://www.hashspring.com/sitemap.xml and")
+    print("     https://www.hashspring.com/news-sitemap.xml after deploy.")
+    print("     Do not use google.com/ping or bing.com/ping.")
     print()
     print("  3. Apple News (optional):")
     print("     https://developer.apple.com/news-publisher/")
