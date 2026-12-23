@@ -1,3 +1,4 @@
+import { sectionMetadata } from '@/lib/sections';
 import dynamic from 'next/dynamic';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
@@ -7,48 +8,8 @@ const MarketTable = dynamic(() => import('@/components/MarketTable'), { ssr: fal
 const TrendingCoins = dynamic(() => import('@/components/TrendingCoins'), { ssr: false });
 const MarketOverview = dynamic(() => import('@/components/MarketOverview'), { ssr: false });
 
-export async function generateMetadata({ params }: { params: { locale: string } }) {
-  try {
-    const locale = params.locale as Locale;
-    const dict = await getDictionary(locale);
-    const marketTitle = dict.nav[4] || (locale === 'en' ? 'Market' : '行情');
-    const description = locale === 'en'
-      ? 'Real-time cryptocurrency market data, prices, trends and analysis from CoinGecko.'
-      : '即時加密貨幣行情數據、價格、趨勢與分析，數據來源 CoinGecko。';
-    return {
-      title: `${marketTitle} | HashSpring`,
-      description,
-      alternates: {
-        canonical: `https://www.hashspring.com/${locale}/market`,
-        languages: { en: '/en/market', zh: '/zh/market', 'x-default': '/en/market' },
-      },
-      openGraph: {
-        title: `${marketTitle} | HashSpring`,
-        description,
-        type: 'website',
-        url: `https://www.hashspring.com/${locale}/market`,
-        siteName: 'HashSpring',
-        images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: 'HashSpring Market' }],
-      },
-      twitter: {
-        card: 'summary_large_image',
-        site: '@hashspring',
-        title: `${marketTitle} | HashSpring`,
-        description,
-      },
-      robots: {
-        index: true,
-        follow: true,
-        'max-snippet': -1,
-        'max-image-preview': 'large' as const,
-      },
-    };
-  } catch {
-    return {
-      title: 'Market | HashSpring',
-      description: 'Real-time cryptocurrency market data, prices, trends and analysis.',
-    };
-  }
+export function generateMetadata({ params }: { params: { locale: string } }) {
+  return sectionMetadata(params.locale as Locale, '/market');
 }
 
 export default async function MarketPage({ params }: { params: { locale: string } }) {

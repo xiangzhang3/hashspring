@@ -6,12 +6,10 @@ const GA_MEASUREMENT_ID = 'G-Q6J10E4NXN';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://www.hashspring.com'),
-  title: {
-    default: 'HashSpring — Real-Time Crypto News, Bitcoin Analysis & Market Intelligence',
-    template: '%s | HashSpring',
-  },
+  // Page titles already include the brand where appropriate.
+  title: 'HashSpring — Crypto News and Market Data',
   description:
-    'Stay ahead with HashSpring: real-time crypto flash news, Bitcoin cycle analysis, DeFi insights, and market data. Breaking blockchain updates delivered in English & Chinese.',
+    'HashSpring covers cryptocurrency news, Bitcoin, exchanges, regulation and market data in English, Chinese and Filipino.',
   keywords: [
     'crypto news', 'bitcoin analysis', 'cryptocurrency market', 'blockchain news',
     'defi', 'web3', 'bitcoin price', 'ethereum', 'crypto flash news',
@@ -33,7 +31,7 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: 'HashSpring',
     title: 'HashSpring — Real-Time Crypto News & Bitcoin Analysis',
-    description: 'Breaking crypto news, Bitcoin market cycle analysis, and DeFi intelligence. Updated every minute.',
+    description: 'Read Bitcoin and crypto headlines, check sources and explore market data.',
     images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: 'HashSpring — Crypto Intelligence Platform' }],
     locale: 'en_US',
     alternateLocale: ['zh_TW', 'fil_PH'],

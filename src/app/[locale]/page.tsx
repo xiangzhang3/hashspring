@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { sectionMetadata } from '@/lib/sections';
 import Link from 'next/link';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
@@ -162,53 +162,8 @@ async function fetchHomepageFlash(locale: Locale, limit = 8): Promise<FlashItem[
   return items;
 }
 
-export async function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {
-  const locale = params.locale as Locale;
-  const isEn = locale === 'en';
-  const isZh = locale === 'zh';
-
-  const title = isEn
-    ? 'Bitcoin Cycle 2025-2026 Analysis & Real-Time Crypto News | HashSpring'
-    : isZh
-      ? '比特币周期分析 2025-2026 | 实时加密货币快讯与深度研究 — HashSpring'
-      : 'Bitcoin Cycle 2025-2026 Analysis & Crypto News | HashSpring';
-
-  const description = isEn
-    ? 'Advanced Bitcoin market cycle analysis for 2025-2026. Real-time crypto flash news, on-chain data insights, DeFi research, and market intelligence — updated every minute.'
-    : isZh
-      ? '2025-2026年比特币市场周期深度分析。实时加密货币快讯、链上数据洞察、DeFi研究与全球市场情报，每分钟更新。'
-      : 'Advanced Bitcoin market cycle analysis for 2025-2026. Real-time crypto flash news, on-chain insights, and market intelligence.';
-
-  return {
-    title,
-    description,
-    alternates: {
-      canonical: `https://www.hashspring.com/${locale}`,
-      languages: { en: '/en', zh: '/zh', fil: '/fil', 'x-default': '/en' } as Record<string, string> as Record<string, string>,
-    },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      url: `https://www.hashspring.com/${locale}`,
-      siteName: 'HashSpring',
-      images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: 'HashSpring' }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      site: '@hashspring',
-      title,
-      description,
-      images: ['https://www.hashspring.com/og-image.png'],
-    },
-    robots: {
-      index: true,
-      follow: true,
-      'max-snippet': -1,
-      'max-image-preview': 'large' as const,
-      'max-video-preview': -1,
-    },
-  };
+export function generateMetadata({ params }: { params: { locale: string } }) {
+  return sectionMetadata(params.locale as Locale, '');
 }
 
 export default async function HomePage({ params }: { params: { locale: string } }) {
@@ -242,7 +197,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
             '@type': 'WebSite',
             name: 'HashSpring',
             url: `https://www.hashspring.com/${locale}`,
-            inLanguage: locale === 'zh' ? 'zh-Hans' : 'en',
+            inLanguage: locale,
           }) }}
         />
 

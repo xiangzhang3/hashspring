@@ -25,6 +25,7 @@ HashSpring publishes real-time cryptocurrency flash news and longer analysis art
 ## Discovery
 - Sitemap: https://www.hashspring.com/sitemap.xml
 - News sitemap: https://www.hashspring.com/news-sitemap.xml
+- Section sitemap: https://www.hashspring.com/sections-sitemap.xml
 - RSS: https://www.hashspring.com/en/feed.xml, https://www.hashspring.com/zh/feed.xml, https://www.hashspring.com/fil/feed.xml
 - Robots: https://www.hashspring.com/robots.txt
 

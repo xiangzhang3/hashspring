@@ -7,6 +7,7 @@ Allow: /
 # Sitemaps (canonical www domain only)
 Sitemap: https://www.hashspring.com/sitemap.xml
 Sitemap: https://www.hashspring.com/news-sitemap.xml
+Sitemap: https://www.hashspring.com/sections-sitemap.xml
 
 # Non-www is redirected to www via middleware — no separate sitemap needed
 # Host directive for clarity
