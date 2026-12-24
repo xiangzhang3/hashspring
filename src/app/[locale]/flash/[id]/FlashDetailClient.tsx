@@ -280,7 +280,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              {isEn ? 'Original Source Content' : '原文摘录'}
+              {isEn ? 'Source summary' : locale==='fil' ? 'Buod ng balita' : '來源摘要'}
             </span>
           </div>
 
@@ -493,8 +493,8 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
                 <div className="text-sm text-gray-500 dark:text-gray-400 leading-relaxed space-y-3">
                   <p>
                     {isEn
-                      ? `This news was originally published by ${article.source || 'third-party media'}. Full text is being synced.`
-                      : `本文由 ${article.source || '第三方媒體'} 原文发布，全文同步中。`}
+                      ? `This news was originally published by ${article.source || 'third-party media'}. See the original report for details.`
+                      : `本文由 ${article.source || '第三方媒體'} 原文发布，請參閱原始報導。`}
                   </p>
                   {article.link && (
                     <a href={article.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-blue-500 hover:underline no-underline text-sm font-medium">
@@ -599,9 +599,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
               <div className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden mb-6">
                 <div className="px-5 py-4">
                   <p className="text-xs text-gray-500 mb-2">
-                    {isEn
-                      ? 'Original article from the source below. Content reproduced as-is without modification.'
-                      : '以下为原文来源，内容为原文全文摘录，未做任何修改。'}
+                    {isEn ? 'Read the original report below.' : locale==='fil' ? 'Basahin ang orihinal na ulat.' : '本文為摘要，完整報導請參閱下方原文。'}
                   </p>
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div className="flex items-center gap-2 min-w-0">

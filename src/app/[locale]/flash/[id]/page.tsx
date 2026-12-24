@@ -77,7 +77,8 @@ function ArticleJsonLd({ title, description, url, datePublished, category, sourc
     '@context': 'https://schema.org',
     '@type': 'NewsArticle',
     headline: title,
-    description,
+    articleBody: description,
+    description: description.slice(0,250),
     url,
     datePublished,
     dateModified: datePublished,
@@ -97,7 +98,7 @@ function ArticleJsonLd({ title, description, url, datePublished, category, sourc
   };
 
   return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g,'\\u003c') }} />
   );
 }
 
@@ -118,7 +119,7 @@ function BreadcrumbJsonLd({ locale, title }: { locale: string; title: string }) 
   };
 
   return (
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g,'\\u003c') }} />
   );
 }
 
@@ -148,7 +149,7 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
 
   const article = lookup.item;
   const pageUrl = flashDetailUrl(locale, article.id);
-  const description = article.description || article.body || article.title;
+  const description = article.body || article.description || '';
 
   return (
     <>

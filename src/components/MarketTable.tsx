@@ -1,4 +1,6 @@
 'use client';
+import {useQuotes} from '@/lib/use-quotes';
+import {formatPrice} from '@/lib/quotes';
 import Image from 'next/image';
 
 import { useState, useEffect } from 'react';
@@ -20,34 +22,12 @@ interface CoinData {
 // No hardcoded fallback — show loading skeleton until real API data arrives
 
 export default function MarketTable({ locale }: { locale: string }) {
-  const [coins, setCoins] = useState<CoinData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {rows,loading,delayed}=useQuotes();
+  const coins=rows;
   const [sortBy, setSortBy] = useState<'market_cap_rank' | 'current_price' | 'price_change_percentage_24h' | 'market_cap' | 'total_volume'>('market_cap_rank');
   const [sortAsc, setSortAsc] = useState(true);
   const isEn = locale === 'en';
   const isFil = locale === 'fil';
-
-  useEffect(() => {
-    const fetchMarket = async () => {
-      try {
-        const res = await fetch(
-          '/api/prices?type=markets',
-          { cache: 'no-store' }
-        );
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) setCoins(data);
-        }
-      } catch {
-        // silent
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchMarket();
-    const timer = setInterval(fetchMarket, 120000);
-    return () => clearInterval(timer);
-  }, []);
 
   const handleSort = (col: typeof sortBy) => {
     if (sortBy === col) setSortAsc(!sortAsc);
@@ -66,12 +46,7 @@ export default function MarketTable({ locale }: { locale: string }) {
     return `$${n.toLocaleString()}`;
   };
 
-  const fmtPrice = (p: number) => {
-    if (p >= 1000) return `$${p.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    if (p >= 1) return `$${p.toFixed(2)}`;
-    return `$${p.toFixed(4)}`;
-  };
-
+  const fmtPrice=(p:number)=>'$'+formatPrice(p);
   const SortIcon = ({ col }: { col: typeof sortBy }) => (
     <span className="ml-1 text-xs opacity-50">{sortBy === col ? (sortAsc ? '▲' : '▼') : '↕'}</span>
   );
@@ -124,7 +99,8 @@ export default function MarketTable({ locale }: { locale: string }) {
       </div>
       <div className="overflow-x-auto relative">
         <div className="absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-[var(--bg-secondary)] to-transparent pointer-events-none md:hidden z-10" />
-        <table className="w-full text-sm">
+        {delayed && <p role="status">{locale==='zh'?'報價延遲':'Delayed prices'}</p>}
+      <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--border-color)] text-[var(--text-secondary)]">
               <th className="text-left px-4 py-3 font-medium cursor-pointer hover:text-[var(--text-primary)]" onClick={() => handleSort('market_cap_rank')} aria-sort={sortBy === 'market_cap_rank' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>

@@ -84,7 +84,7 @@ function localizedBody(row: FlashRow, locale: string): string {
     locale === 'zh'
       ? row.body_zh || row.description_zh || row.description
       : locale === 'fil'
-        ? row.description_fil || row.body_fil || row.body_en || row.description_en || row.description
+        ? row.body_fil || row.description_fil || row.body_en || row.description_en || row.description
         : row.body_en || row.description_en || row.description;
   let body = sanitizeBody(preferred || '');
   if (!body) {

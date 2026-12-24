@@ -1,4 +1,6 @@
 'use client';
+import {useQuotes} from '@/lib/use-quotes';
+import {formatPrice} from '@/lib/quotes';
 
 import type { Dictionary } from '@/lib/i18n';
 import { useEffect, useState, useRef, useCallback } from 'react';
@@ -23,97 +25,19 @@ const NAME_MAP: Record<string, string> = {
   bitcoin: 'Bitcoin', ethereum: 'Ethereum', solana: 'Solana', binancecoin: 'BNB', ripple: 'XRP',
 };
 
-function formatPrice(price: number): string {
-  if (price >= 1000) return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (price >= 1) return price.toFixed(2);
-  return price.toFixed(4);
-}
-
 export function MarketWidget({ dict }: { dict: Dictionary }) {
-  const [coins, setCoins] = useState<MarketCoin[]>([]);
-  const [loading, setLoading] = useState(true);
-  const prevPricesRef = useRef<Record<string, number>>({});
-  const flashTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-
-  const fetchPrices = useCallback(async () => {
-    try {
-      const res = await fetch(
-        `/api/prices?type=simple`,
-        { cache: 'no-store' }
-      );
-      if (!res.ok) throw new Error('API error');
-      const data = await res.json();
-
-      const order = COINGECKO_IDS.split(',');
-      const prevPrices = prevPricesRef.current;
-
-      const live: MarketCoin[] = order
-        .filter((id) => data[id])
-        .map((id) => {
-          const info = data[id];
-          const rawPrice = info.usd as number;
-          const prevPrice = prevPrices[id];
-          let flash: 'up' | 'down' | null = null;
-
-          if (prevPrice !== undefined && prevPrice !== rawPrice) {
-            flash = rawPrice > prevPrice ? 'up' : 'down';
-          }
-
-          // Update previous price
-          prevPricesRef.current[id] = rawPrice;
-
-          return {
-            s: SYMBOL_MAP[id] || id.toUpperCase(),
-            n: NAME_MAP[id] || id,
-            p: formatPrice(rawPrice),
-            pRaw: rawPrice,
-            c: (info.usd_24h_change >= 0 ? '+' : '') + Math.abs(info.usd_24h_change).toFixed(2),
-            u: info.usd_24h_change >= 0,
-            flash,
-          };
-        });
-
-      if (live.length > 0) {
-        setCoins(live);
-
-        // Clear flash after 1.2s
-        live.forEach((coin) => {
-          if (coin.flash) {
-            if (flashTimersRef.current[coin.s]) {
-              clearTimeout(flashTimersRef.current[coin.s]);
-            }
-            flashTimersRef.current[coin.s] = setTimeout(() => {
-              setCoins((prev) =>
-                prev.map((c) => (c.s === coin.s ? { ...c, flash: null } : c))
-              );
-            }, 1200);
-          }
-        });
-      }
-    } catch {
-      // Keep current data
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchPrices();
-    // 每 10 秒刷新（参照币安/OKX行情频率）
-    const interval = setInterval(fetchPrices, 10_000);
-    return () => {
-      clearInterval(interval);
-      Object.values(flashTimersRef.current).forEach(clearTimeout);
-    };
-  }, [fetchPrices]);
-
+  const {rows,loading,delayed}=useQuotes();
+  const list=COINGECKO_IDS.split(',').flatMap(id=>rows.filter(c=>c.id===id));
+  const coins:MarketCoin[]=list.map(c=>({s:SYMBOL_MAP[c.id],n:NAME_MAP[c.id],
+    p:formatPrice(c.current_price),pRaw:c.current_price,u:c.price_change_percentage_24h>=0,
+    c:Math.abs(c.price_change_percentage_24h).toFixed(2)}));
   // Loading skeleton
   if (loading && coins.length === 0) {
     return (
       <div className="bg-white dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
           <h3 className="text-base font-bold">{dict.sectionMarket}</h3>
-          <span className="text-[10px] text-gray-400 tabular-nums">LIVE</span>
+          <span className="text-[10px] text-gray-400 tabular-nums">{!list.length?'—':(delayed?'⚠ ':'')+new Date(Math.min(...list.map(c=>Date.parse(c.last_updated)))).toLocaleTimeString()}</span>
         </div>
         <div className="divide-y divide-gray-100 dark:divide-gray-700">
           {Array.from({ length: 5 }).map((_, i) => (
@@ -139,15 +63,11 @@ export function MarketWidget({ dict }: { dict: Dictionary }) {
       <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
         <div className="flex items-center gap-2">
           <h3 className="text-base font-bold">{dict.sectionMarket}</h3>
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
-          </span>
         </div>
-        <span className="text-[10px] text-gray-400 tabular-nums">LIVE</span>
+        <span className="text-[10px] text-gray-400 tabular-nums">{!list.length?'—':(delayed?'⚠ ':'')+new Date(Math.min(...list.map(c=>Date.parse(c.last_updated)))).toLocaleTimeString()}</span>
       </div>
 
-      {/* Coin rows */}
+      <div className="text-xs text-center text-amber-600">{!list.length?'USD — N/A':delayed?'⚠ Delayed / 延遲':null}</div>
       <div>
         {coins.map((coin, i) => {
           // Flash background color

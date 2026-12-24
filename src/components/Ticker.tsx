@@ -1,4 +1,6 @@
 'use client';
+import {useQuotes} from '@/lib/use-quotes';
+import {formatPrice} from '@/lib/quotes';
 
 import { useEffect, useState, useRef, useCallback } from 'react';
 
@@ -34,108 +36,14 @@ const NAME_MAP: Record<string, string> = {
   ripple: 'XRP', cardano: 'Cardano', dogecoin: 'Dogecoin', 'avalanche-2': 'Avalanche',
 };
 
-function formatPrice(price: number): string {
-  if (price >= 1000) return price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (price >= 1) return price.toFixed(2);
-  return price.toFixed(4);
-}
-
 export function Ticker() {
-  const [coins, setCoins] = useState<CoinPrice[]>(LOADING_COINS);
-  const [isLive, setIsLive] = useState(false);
-  const [x, setX] = useState(0);
-  const prevPricesRef = useRef<Record<string, number>>({});
-  const flashTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const failCountRef = useRef(0);
-  const lastSuccessRef = useRef<number>(0);
-
-  const fetchPrices = useCallback(async () => {
-    try {
-      // Add cache-bust param to avoid edge cache serving stale data
-      const res = await fetch(
-        `/api/prices?type=simple&_t=${Date.now()}`,
-        { cache: 'no-store' }
-      );
-      if (!res.ok) throw new Error(`API ${res.status}`);
-      const data = await res.json();
-      if (data.error) throw new Error(data.error);
-
-      const order = COINGECKO_IDS.split(',');
-      const prevPrices = prevPricesRef.current;
-
-      const live: CoinPrice[] = order
-        .filter((id) => data[id]?.usd)
-        .map((id) => {
-          const info = data[id];
-          const rawPrice = info.usd as number;
-          const prev = prevPrices[id];
-          let flash: 'up' | 'down' | null = null;
-
-          if (prev !== undefined && prev !== rawPrice) {
-            flash = rawPrice > prev ? 'up' : 'down';
-          }
-          prevPricesRef.current[id] = rawPrice;
-
-          return {
-            symbol: SYMBOL_MAP[id] || id.toUpperCase(),
-            name: NAME_MAP[id] || id,
-            price: formatPrice(rawPrice),
-            priceRaw: rawPrice,
-            change24h: Math.abs(info.usd_24h_change ?? 0).toFixed(2),
-            up: (info.usd_24h_change ?? 0) >= 0,
-            flash,
-          };
-        });
-
-      if (live.length > 0) {
-        setCoins(live);
-        setIsLive(true);
-        failCountRef.current = 0;
-        lastSuccessRef.current = Date.now();
-
-        // Clear flash after 1.5s
-        live.forEach((coin) => {
-          if (coin.flash) {
-            if (flashTimersRef.current[coin.symbol]) {
-              clearTimeout(flashTimersRef.current[coin.symbol]);
-            }
-            flashTimersRef.current[coin.symbol] = setTimeout(() => {
-              setCoins((prev) =>
-                prev.map((c) => (c.symbol === coin.symbol ? { ...c, flash: null } : c))
-              );
-            }, 1500);
-          }
-        });
-      }
-    } catch {
-      failCountRef.current += 1;
-      // If data is older than 5 minutes and API keeps failing, show stale indicator
-      if (lastSuccessRef.current > 0 && Date.now() - lastSuccessRef.current > 5 * 60 * 1000) {
-        setIsLive(false);
-      }
-    }
-  }, []);
-
-  // Fetch live prices with adaptive interval:
-  // Normal: 10s, After failures: back off to 30s to avoid rate limits
-  useEffect(() => {
-    fetchPrices();
-    const getInterval = () => failCountRef.current > 3 ? 30_000 : 10_000;
-    let timer: ReturnType<typeof setTimeout>;
-    const schedule = () => {
-      timer = setTimeout(() => {
-        fetchPrices();
-        schedule();
-      }, getInterval());
-    };
-    schedule();
-    return () => {
-      clearTimeout(timer);
-      Object.values(flashTimersRef.current).forEach(clearTimeout);
-    };
-  }, [fetchPrices]);
-
-  // Smooth scroll animation
+  const {rows,loading,delayed}=useQuotes();
+  const list=COINGECKO_IDS.split(',').flatMap(id=>rows.filter(c=>c.id===id));
+  const [x,setX]=useState(0);
+  const isLive=!delayed;
+  const coins:CoinPrice[]=list.length?list.map(c=>({symbol:SYMBOL_MAP[c.id],name:NAME_MAP[c.id],
+    price:formatPrice(c.current_price),priceRaw:c.current_price,up:c.price_change_percentage_24h>=0,
+    change24h:Math.abs(c.price_change_percentage_24h).toFixed(2),flash:null})):LOADING_COINS;
   useEffect(() => {
     const id = setInterval(() => setX((p) => p - 0.8), 20);
     return () => clearInterval(id);

@@ -1,4 +1,6 @@
 'use client';
+import {useQuotes} from '@/lib/use-quotes';
+import {formatPrice} from '@/lib/quotes';
 
 import { useEffect, useState } from 'react';
 
@@ -21,18 +23,13 @@ function fmt(n: number): string {
 
 export default function MarketOverview({ locale }: { locale: string }) {
   const [data, setData] = useState<OverviewData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {rows,loading,delayed}=useQuotes();
   const isEn = locale === 'en';
   const isFil = locale === 'fil';
 
   useEffect(() => {
-    async function fetchOverview() {
-      try {
-        const res = await fetch('/api/prices?type=markets', { cache: 'no-store' });
-        if (!res.ok) return;
-        const coins = await res.json();
-        if (!Array.isArray(coins) || coins.length === 0) return;
-
+    const coins=rows;
+    if(!coins.length){setData(null);return}
         // Compute overview from top 50 coins
         const totalMarketCap = coins.reduce((sum: number, c: { market_cap?: number }) => sum + (c.market_cap || 0), 0);
         const totalVolume = coins.reduce((sum: number, c: { total_volume?: number }) => sum + (c.total_volume || 0), 0);
@@ -58,17 +55,8 @@ export default function MarketOverview({ locale }: { locale: string }) {
           volumeChange: 0, // CoinGecko markets endpoint doesn't provide volume change
           btcDomChange: 0,
         });
-      } catch {
-        // silent
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchOverview();
-    const timer = setInterval(fetchOverview, 120_000);
-    return () => clearInterval(timer);
-  }, []);
-
+  },[rows]);
+  if(delayed)return null;
   const cards = data
     ? [
         {

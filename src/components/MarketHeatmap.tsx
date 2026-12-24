@@ -1,4 +1,6 @@
 'use client';
+import {useQuotes} from '@/lib/use-quotes';
+import {formatPrice} from '@/lib/quotes';
 
 import { useEffect, useState, useCallback } from 'react';
 
@@ -44,43 +46,11 @@ function getSizeClass(index: number): string {
 }
 
 export function MarketHeatmap({ locale = 'en' }: { locale?: string }) {
-  const [coins, setCoins] = useState<HeatmapCoin[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchData = useCallback(async () => {
-    try {
-      const res = await fetch(
-        `/api/prices?type=simple`,
-        { cache: 'no-store' }
-      );
-      if (!res.ok) throw new Error('API error');
-      const data = await res.json();
-
-      const list: HeatmapCoin[] = COIN_IDS
-        .filter((id) => data[id])
-        .map((id) => ({
-          id,
-          symbol: SYMBOL_MAP[id] || id.toUpperCase(),
-          name: id.replace(/-/g, ' '),
-          change: data[id].usd_24h_change || 0,
-          mcap: data[id].usd_market_cap || 0,
-          price: data[id].usd || 0,
-        }));
-
-      setCoins(list);
-    } catch {
-      // Keep empty
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 30_000);
-    return () => clearInterval(interval);
-  }, [fetchData]);
-
+  const {rows,loading,delayed}=useQuotes();
+  const coins=COIN_IDS.flatMap(id=>rows.filter(c=>c.id===id).map(c=>({
+    id,symbol:SYMBOL_MAP[id],name:c.name,change:c.price_change_percentage_24h,mcap:c.market_cap,price:c.current_price
+  })));
+  if(!loading&&!coins.length)return null;
   if (loading) {
     return (
       <div className="bg-white dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg p-4">
@@ -100,7 +70,7 @@ export function MarketHeatmap({ locale = 'en' }: { locale?: string }) {
         <h3 className="text-base font-bold">
           {locale === 'zh' ? '市場熱力圖' : 'Market Heatmap'}
         </h3>
-        <span className="text-[10px] text-gray-400">24h</span>
+        <span className="text-[10px] text-gray-400">{delayed?'⚠ ':''}24h</span>
       </div>
       <div className="p-2">
         <div className="grid grid-cols-4 gap-1.5 auto-rows-[minmax(40px,auto)]">
@@ -108,7 +78,7 @@ export function MarketHeatmap({ locale = 'en' }: { locale?: string }) {
             <div
               key={coin.id}
               className={`${getSizeClass(i)} ${getHeatColor(coin.change)} rounded-md flex flex-col items-center justify-center p-1.5 cursor-default transition-all hover:brightness-110`}
-              title={`$${coin.price.toLocaleString()}`}
+              title={`$${formatPrice(coin.price)}`}
             >
               <span className="font-bold text-xs leading-none">{coin.symbol}</span>
               <span className="text-[10px] font-semibold tabular-nums leading-tight mt-0.5">

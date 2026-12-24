@@ -177,7 +177,7 @@ async function handleTranslate() {
 
     // ── 2. Flash news needing FIL translation ──
     const flashNeedFil: any[] = await supabaseGet('flash_news', {
-      select: 'id,content_hash,title,title_en,title_zh,body_en,body_zh',
+      select: 'id,content_hash,title,title_en,title_zh,body_en,body_zh,body_fil',
       'title_fil': 'is.null',
       'title_en': 'not.is.null',
       order: 'pub_date.desc',
@@ -200,7 +200,7 @@ async function handleTranslate() {
             if (translated) {
               await supabasePatch('flash_news', 'id', String(batch[j].id), {
                 title_fil: translated.title,
-                body_fil: translated.content,
+                ...(batch[j].body_fil || !translated.content ? {} : {body_fil: translated.content}),
               });
               stats.flash_fil++;
             }

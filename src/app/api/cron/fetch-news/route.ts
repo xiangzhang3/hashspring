@@ -71,7 +71,7 @@ function parseRssXml(xml: string, sourceName: string, lang: 'en' | 'zh'): RssIte
     const pubDate = block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim() || '';
     const desc = decodeEntities(block.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || '').trim();
     if (title && /^https?:\/\//i.test(link)) {
-      const material=decodeEntities(block.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i)?.[1]||'').trim().slice(0,10000);
+      const material=decodeEntities(block.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i)?.[1]||'').trim().slice(0,24000);
       items.push({ material, title: cleanTitle(title), link, pubDate, description: desc.slice(0, 4000), source: sourceName, lang });
     }
   }
@@ -366,22 +366,42 @@ export async function GET(request: NextRequest) {
     }
 
     // Persist notifications first. Enrichment failures must not drop a published item.
-    let enriched=0;
+    let enriched=0, attempted=0;
     if(OPENAI_KEY){
       const materials=new Map(recentItems.map(i=>[contentHash(i.title,i.source),i.material]));
       const pool=saved.slice().sort((a,b)=>(materials.get(b.content_hash)?.length||0)-(materials.get(a.content_hash)?.length||0));
-      if(pool.length<6){
-        const qs=new URLSearchParams({select:'content_hash,title,description,link,source',source_type:'eq.rss',body_zh:'is.null',body_en:'is.null',pub_date:'gte.'+new Date(cutoff).toISOString(),order:'pub_date.desc',limit:'60'});
-        const response=await supabaseQuery('flash_news?'+qs,{signal:AbortSignal.timeout(5000)}).catch(()=>null);
-        const pending=response?.ok?await response.json().catch(()=>[]):[];
-        if(Array.isArray(pending)){
-          const start=Math.floor(startTime/900000)*6;
-          for(let j=0;j<pending.length;j++){
-            const row=pending[(start+j)%pending.length];
-            if(row.link && row.description && !pool.some(r=>r.content_hash===row.content_hash))pool.push(row);
-          }
-        }
+      // Reserve one slot for archive recovery. Rotate over missing originals,
+      // including days when all six current slots would otherwise be full.
+      const filter={source_type:'eq.rss',body_en:'is.null',body_zh:'is.null',link:'not.is.null'};
+      const fields='content_hash,title,description,link,source,body_fil';
+      const tick=Math.floor(startTime/900000);
+      const pending=async(history:boolean)=>{
+        const qs=new URLSearchParams({...filter,select:fields,order:'pub_date.asc,content_hash.asc',
+          pub_date:(history?'lt.':'gte.')+new Date(cutoff).toISOString(),limit:'60'});
+        if(history){
+          const count=await supabaseQuery('flash_news?'+qs,{method:'HEAD',headers:{Prefer:'count=exact'},signal:AbortSignal.timeout(3500)});
+          const total=Number(count.headers.get('content-range')?.split('/')[1]);
+          if(!count.ok || !total)return [];
+          qs.set('offset',String(tick%total));
+        }else qs.set('order','pub_date.desc,content_hash.asc');
+        const res=await supabaseQuery('flash_news?'+qs,{signal:AbortSignal.timeout(4000)});
+        if(!res.ok)return [];
+        const data=await res.json();
+        return Array.isArray(data)?data.filter(row=>row.link && row.title):[];
       }
+      const [recent,archive]=await Promise.all([
+        pool.length<6?pending(false).catch(()=>[]):[],pending(true).catch(()=>[])
+      ]);
+      const preserveFil=new Set<string>();
+      for(const row of [...recent,...archive]){
+        if(row.body_fil!=null)preserveFil.add(row.content_hash);
+      }
+      for(let j=0;j<recent.length;j++){
+        const row=recent[(tick*5+j)%recent.length];
+        if(!pool.some(r=>r.content_hash===row.content_hash))pool.push(row);
+      }
+      if(archive.length)pool.unshift(archive[0]);
+      if(pool.length<6)pool.push(...archive.slice(1,7-pool.length));
       const distinct=new Set<string>();
       const candidates=pool.filter(row=>{
         if(distinct.has(row.source))return false;
@@ -392,12 +412,16 @@ export async function GET(request: NextRequest) {
         if(candidates.length>=6) break;
         if(!candidates.includes(item))candidates.push(item);
       }
-      for(let i=0;i<candidates.length && Date.now()-startTime<140000;i+=3){
+      for(let i=0;i<candidates.length && Date.now()-startTime<108000;i+=3){
         await Promise.allSettled(candidates.slice(i,i+3).map(async item=>{
+          attempted++;
           const brief=await makeBrief(item,materials.get(item.content_hash)||'');
           if(!brief)return;
-          const qs=new URLSearchParams({content_hash:'eq.'+item.content_hash,body_zh:'is.null',body_en:'is.null',select:'content_hash'});
-          const res=await supabaseQuery('flash_news?'+qs,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(brief),signal:AbortSignal.timeout(5000)});
+          const qs=new URLSearchParams({content_hash:'eq.'+item.content_hash,source_type:'eq.rss',body_zh:'is.null',body_en:'is.null',select:'content_hash'});
+          const preserve=preserveFil.has(item.content_hash);
+          if(!preserve)qs.set('body_fil','is.null');
+          const payload=preserve?{body_en:brief.body_en,body_zh:brief.body_zh}:brief;
+          const res=await supabaseQuery('flash_news?'+qs,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(payload),signal:AbortSignal.timeout(5000)});
           if(res.ok && (await res.json()).length===1)enriched++;
         }));
       }
@@ -413,7 +437,7 @@ export async function GET(request: NextRequest) {
       workerLastSeen: latestPubDate,
       fetched: allItems.length,
       new: newItems.length,
-      published: writeSuccess, enriched,
+      published: writeSuccess, enriched, attempted, pendingRetry:attempted-enriched,
       failed: writeFail,
       indexNow: indexNowStatus,
       elapsed: `${elapsed}ms`,
