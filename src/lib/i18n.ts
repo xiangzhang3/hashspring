@@ -10,7 +10,13 @@ const dictionaries: Record<Locale, () => Promise<Dictionary>> = {
 };
 
 export async function getDictionary(locale: Locale): Promise<Dictionary> {
-  return dictionaries[locale]();
+  const load = dictionaries[locale];
+  if (!load) {
+    const { notFound } = await import('next/navigation');
+    notFound();
+    throw new Error('Unknown locale');
+  }
+  return load();
 }
 
 export interface Dictionary {
