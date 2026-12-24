@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import Image from 'next/image';
 
 import { Sidebar } from '@/components/Sidebar';
+import { generatedCoverPath } from '@/lib/generated-covers';
 import { localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList, probeAnalysisStore, type ArticleRecord } from '@/lib/server/articles';
 import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
@@ -152,11 +152,12 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
   let feed: typeof articles;
 
     featured = heroPool[0];
-    topColumn = heroPool.slice(1, 5);
-    feed = heroPool.slice(5);
+    topColumn = heroPool.slice(1, 3);
+    feed = heroPool.slice(3);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:py-8">
+    <div className="min-h-screen bg-[#f3f4f6]">
+    <div className="mx-auto max-w-[1200px] bg-white px-4 py-5 md:px-6 md:py-6">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -171,9 +172,9 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
       />
 
       <div className="mb-8 border-b border-[var(--border-color)] pb-5">
-        <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-blue-500">
+        <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#8a6232]">
           <span>{isEn ? 'Analysis Desk' : '分析栏目'}</span>
-          <span className="h-1 w-1 rounded-full bg-blue-500" />
+          <span className="h-1 w-1 rounded-full bg-[#c4a15a]" />
           <span>{isEn ? 'Published & Archived' : '正式发布与存档'}</span>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)] md:text-[2.5rem]">
@@ -192,27 +193,25 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
             <section className="mb-10 grid gap-5 border-b border-[var(--border-color)] pb-8 lg:grid-cols-[minmax(0,1.45fr)_280px]">
               <Link
                 href={`/${locale}/analysis/${featured.slug}`}
-                className="group overflow-hidden rounded-[28px] border border-[var(--border-color)] bg-[var(--bg-secondary)]"
+                className="group overflow-hidden rounded-2xl border border-[var(--border-color)] bg-white"
               >
-                <div className="relative aspect-[16/9] overflow-hidden bg-[#0f172a]">
-                  <Image
-                    src="/default-cover.svg"
+                <div className="relative aspect-[16/9] overflow-hidden bg-[#f4efe6]">
+                  <img
+                    src={generatedCoverPath(featured.slug)}
                     alt={featured.title}
-                    fill
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                    priority
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                   />
                 </div>
                 <div className="p-6 md:p-7">
-                  <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-blue-500">
-                    <span className="rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1">
+                  <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[#8a6232]">
+                    <span className="rounded-full border border-[#c4a15a]/40 bg-[#c4a15a]/15 px-3 py-1">
                       {isEn ? 'Featured' : '精选'}
                     </span>
                     <span className="rounded-full border border-[var(--border-color)] px-3 py-1 text-[var(--text-secondary)]">
                       {getSourceLabel(featured, locale)}
                     </span>
                   </div>
-                  <h2 className="text-[1.9rem] font-semibold leading-[1.04] tracking-tight text-[var(--text-primary)] transition-colors group-hover:text-blue-500 md:text-[2.5rem]">
+                  <h2 className="text-[1.9rem] font-semibold leading-[1.04] tracking-tight text-[var(--text-primary)] transition-colors group-hover:text-[#8a6232] md:text-[2.5rem]">
                     {featured.title}
                   </h2>
                   <p className="mt-4 line-clamp-4 text-sm leading-7 text-[var(--text-secondary)] md:text-[15px]">
@@ -243,10 +242,10 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                       href={`/${locale}/analysis/${article.slug}`}
                       className="group block border-t border-[var(--border-color)] pt-4 first:border-t-0 first:pt-0"
                     >
-                      <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-blue-500">
+                      <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-[#8a6232]">
                         {String(index + 1).padStart(2, '0')}
                       </div>
-                      <h4 className="text-base font-semibold leading-6 text-[var(--text-primary)] transition-colors group-hover:text-blue-500">
+                      <h4 className="text-base font-semibold leading-6 text-[var(--text-primary)] transition-colors group-hover:text-[#8a6232]">
                         {article.title}
                       </h4>
                       <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--text-secondary)]">
@@ -285,16 +284,16 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                 >
                   <div className="flex flex-col gap-4 md:flex-row md:items-start">
                     <div className="min-w-0 flex-1">
-                      <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-blue-500">
+                      <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.16em] text-[#8a6232]">
                         <span>{getSourceLabel(article, locale)}</span>
                         {article.tags?.[0] && (
                           <>
-                            <span className="h-1 w-1 rounded-full bg-blue-500/70" />
+                            <span className="h-1 w-1 rounded-full bg-[#c4a15a]" />
                             <span>{article.tags[0]}</span>
                           </>
                         )}
                       </div>
-                      <h3 className="text-[1.35rem] font-semibold leading-8 tracking-tight text-[var(--text-primary)] transition-colors group-hover:text-blue-500">
+                      <h3 className="text-[1.35rem] font-semibold leading-8 tracking-tight text-[var(--text-primary)] transition-colors group-hover:text-[#8a6232]">
                         {article.title}
                       </h3>
                       <p className="mt-3 line-clamp-3 text-sm leading-7 text-[var(--text-secondary)] md:text-[15px]">
@@ -310,13 +309,13 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                       </div>
                     </div>
 
-                    <div className="relative overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[#0f172a] md:w-[240px]">
-                      <Image
-                        src="/default-cover.svg"
+                    <div className="relative overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[#f4efe6] md:w-[240px]">
+                      <img
+                        src={generatedCoverPath(article.slug)}
                         alt=""
                         width={240}
-                        height={180}
-                        className="aspect-[4/3] h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                        height={135}
+                        className="aspect-[16/9] h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                         loading="lazy"
                       />
                     </div>
@@ -341,7 +340,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                 {currentPage > 1 && (
                   <Link
                     href={`/${locale}/analysis${currentPage === 2 ? '' : `?page=${currentPage - 1}`}`}
-                    className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:bg-blue-500 hover:text-white"
+                    className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:bg-[#8a6232] hover:text-white"
                   >
                     {isEn ? '← Previous' : '← 上一页'}
                   </Link>
@@ -364,8 +363,8 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                       href={`/${locale}/analysis${pageNum === 1 ? '' : `?page=${pageNum}`}`}
                       className={`rounded-lg px-3.5 py-2 text-sm font-medium no-underline transition-colors ${
                         pageNum === currentPage
-                          ? 'bg-blue-500 text-white'
-                          : 'border border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:bg-blue-500/10 hover:text-blue-500'
+                          ? 'bg-[#8a6232] text-white'
+                          : 'border border-[var(--border-color)] bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:bg-[#c4a15a]/15 hover:text-[#8a6232]'
                       }`}
                     >
                       {pageNum}
@@ -376,7 +375,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                 {currentPage < totalPages && (
                   <Link
                     href={`/${locale}/analysis?page=${currentPage + 1}`}
-                    className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:bg-blue-500 hover:text-white"
+                    className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:bg-[#8a6232] hover:text-white"
                   >
                     {isEn ? 'Next →' : '下一页 →'}
                   </Link>
@@ -396,6 +395,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
           <Sidebar dict={dict} locale={locale} />
         </div>
       </div>
+    </div>
     </div>
   );
 }

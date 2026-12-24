@@ -204,7 +204,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   incrementViews(localizedArticle.id);
 
   const related = await localizeArticleList(await fetchRelatedArticles(localizedArticle.id), locale);
-  const sidebarRelated = related.slice(0, 4);
+  const sidebarRelated = related.slice(0, 2);
   const bottomRelated = related.slice(0, 4);
   const isAiTranslated = Boolean((localizedArticle as Article & { isAiTranslated?: boolean }).isAiTranslated && isEn);
   const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
