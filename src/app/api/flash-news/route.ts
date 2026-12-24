@@ -1,4 +1,5 @@
-import {englishWords,chineseLength} from '@/lib/brief-size';
+import {hasChinese} from '@/lib/brief-size';
+import {pickLocalizedBody, chineseBodyNeedsTranslation} from '@/lib/flash-body';
 import {recoveredFlash} from '@/lib/recovered';
 import {lookupArchive} from '@/lib/flash-lookup';
 import {generateSeoSlug} from '@/lib/seo';
@@ -870,7 +871,7 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
 
       // 文章正文：优先原文 description → fallback AI body → 最后拼接 analysis + comment
       // 用户要求：所有内容按原文收集，取消 AI 文章缩写
-      let body = sanitizeBody((locale === 'zh' ? row.body_zh || row.description_zh : locale === 'fil' ? row.body_fil || row.description_fil : row.body_en || row.description_en) || row.description || '');
+      let body = sanitizeBody(pickLocalizedBody(row, locale));
       if (!body) {
         body = locale === 'zh'
           ? (row.body_zh || row.body_en || '')
@@ -965,6 +966,29 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
       items = items.filter(item => item.category === categoryFilter);
     }
 
+    if (locale === 'zh') {
+      const indexes: number[] = [];
+      const bodies: string[] = [];
+      items.forEach((item, index) => {
+        const body = item.body || item.description || '';
+        if (chineseBodyNeedsTranslation(locale, body)) {
+          indexes.push(index);
+          bodies.push(body);
+        }
+      });
+      if (bodies.length > 0) {
+        const translated = await translateTitlesToZh(bodies);
+        indexes.forEach((itemIndex, translatedIndex) => {
+          const body = translated[translatedIndex] || items[itemIndex].body;
+          items[itemIndex] = {
+            ...items[itemIndex],
+            body,
+            description: (body || '').slice(0, 120) || items[itemIndex].description,
+          };
+        });
+      }
+    }
+
     return items.slice(0, pageSize);
   } catch (err) {
     console.warn('[Flash API] Supabase fallback triggered:', err);
@@ -985,7 +1009,7 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
     const titleForSlug = row.title_en || row.title || '';
     const seoSlug = generateSeoSlug(titleForSlug, row.content_hash);
 
-    let body = sanitizeBody((locale === 'zh' ? row.body_zh || row.description_zh : locale === 'fil' ? row.body_fil || row.description_fil : row.body_en || row.description_en) || row.description || '');
+    let body = sanitizeBody(pickLocalizedBody(row, locale));
     if (!body) {
       body = locale === 'zh'
         ? (row.body_zh || row.body_en || '')
@@ -1035,6 +1059,13 @@ export async function GET(request: NextRequest) {
     const item = recoveredFlash(slugParam,locale) || await fetchSingleBySlug(slugParam, locale);
     archiveUnavailable = item === undefined;
     if (item) {
+      if (locale === 'zh' && chineseBodyNeedsTranslation(locale, item.body || item.description || '')) {
+        const [translated] = await translateTitlesToZh([item.body || item.description || '']);
+        if (translated && hasChinese(translated)) {
+          item.body = translated;
+          item.description = translated.slice(0, 120);
+        }
+      }
       return NextResponse.json(item, {
         headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120', 'X-Source': 'supabase-single' },
       });
@@ -1159,10 +1190,7 @@ export async function GET(request: NextRequest) {
 
     // Keep direct archive links available during outages, but never list
     // unverified English/Chinese feed snippets as newly published articles.
-    if(!slugParam && (locale==='en'||locale==='zh')){
-      flashItems=flashItems.filter(item=>locale==='en'
-        ? englishWords(item.body||'')>=200 : chineseLength(item.body||'')>=200);
-    }
+    // Short source flashes stay visible at their actual length.
     // Apply pagination: offset + pageSize
     const totalBeforePaging = flashItems.length;
     flashItems = slugParam

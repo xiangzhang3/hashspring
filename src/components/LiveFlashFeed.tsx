@@ -35,7 +35,7 @@ export default function LiveFlashFeed({
   const [notifPermission, setNotifPermission] = useState<string>('default');
   const [newItemIds, setNewItemIds] = useState<Set<string>>(new Set());
   const [toastItem, setToastItem] = useState<FlashItem | null>(null);
-  const [countdown, setCountdown] = useState(30);
+  const [countdown, setCountdown] = useState(10);
   const feedRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const PAGE_SIZE = 30;
@@ -110,11 +110,38 @@ export default function LiveFlashFeed({
 
             const breakingItem = actuallyNewItems.find((i) => i.level === 'red' || i.level === 'orange');
             if (breakingItem) {
-              setToastItem(breakingItem);
-              sendDesktopNotification(
-                locale === 'zh' ? 'HashSpring 快訊' : 'HashSpring Flash',
-                breakingItem.title
-              );
+              const seenKey = 'hs_flash_toast_seen';
+              const seen = new Set<string>(JSON.parse(localStorage.getItem(seenKey) || '[]'));
+              if (!seen.has(breakingItem.id)) {
+                try {
+                  const toastRes = await fetch('/api/flash-toast', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: breakingItem.id }),
+                  });
+                  const toastData = toastRes.ok ? await toastRes.json() : { show: true };
+                  if (toastData.show) {
+                    setToastItem(breakingItem);
+                    seen.add(breakingItem.id);
+                    localStorage.setItem(seenKey, JSON.stringify(Array.from(seen).slice(-40)));
+                    await fetch('/api/flash-toast', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ id: breakingItem.id, markSeen: true }),
+                    });
+                    sendDesktopNotification(
+                      locale === 'zh' ? 'HashSpring 快訊' : 'HashSpring Flash',
+                      breakingItem.title
+                    );
+                  }
+                } catch {
+                  if (!seen.has(breakingItem.id)) {
+                    setToastItem(breakingItem);
+                    seen.add(breakingItem.id);
+                    localStorage.setItem(seenKey, JSON.stringify(Array.from(seen).slice(-40)));
+                  }
+                }
+              }
             }
 
             setTimeout(() => setNewItemIds(new Set()), 3000);
@@ -175,12 +202,12 @@ export default function LiveFlashFeed({
 
   // Auto-refresh every 30 seconds + countdown
   useEffect(() => {
-    setCountdown(30);
+    setCountdown(10);
     const countdownInterval = setInterval(() => {
       setCountdown(prev => {
         if (prev <= 1) {
           refreshNews();
-          return 30;
+          return 10;
         }
         return prev - 1;
       });

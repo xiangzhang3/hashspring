@@ -1,7 +1,8 @@
-import {makeBrief} from '@/lib/server/news-brief';
+import {prepareFlash} from '@/lib/server/news-brief';
 import {generateSeoSlug} from '@/lib/seo';
 import { requestTranslation } from '@/lib/api/translation-provider';
-// Authenticated feed reconciliation every 15 minutes, overlapping by 26 hours.
+import {revalidatePath} from 'next/cache';
+// Authenticated feed reconciliation every 5 minutes, overlapping by 26 hours.
 export const maxDuration = 180;
 import { NextRequest, NextResponse } from 'next/server';
 import {
@@ -243,24 +244,39 @@ export async function GET(request: NextRequest) {
 
     console.log(`[CRON] ${newItems.length} new items (${recentItems.length - newItems.length} already exist)`);
 
-    // Only verified rows enter the public archive or IndexNow. Rotate retry
-    // order each run while the source still supplies these stories.
-    const ready=new Map<string,NonNullable<Awaited<ReturnType<typeof makeBrief>>>>();
+    // Capture first, then generate a summary for each item independently.
+    // One failed brief must not block the rest of the batch.
+    const ready=new Map<string,{body_en:string;body_zh:string}>();
+    const failures:Array<{hash:string;title:string;reason:string}>=[];
     let tried=0;
     const tickStart=Math.floor(startTime/900000)*5;
-    const queue=newItems.map((_,i)=>newItems[(tickStart+i)%newItems.length]);
-    for(let i=0;OPENAI_KEY && i<queue.length && Date.now()-startTime<75000;i+=3){
+    const queue=newItems.length?newItems.map((_,i)=>newItems[(tickStart+i)%newItems.length]):[];
+    for(let i=0;i<queue.length && Date.now()-startTime<110000;i+=3){
       await Promise.allSettled(queue.slice(i,i+3).map(async item=>{
+        const hash=contentHash(item.title,item.source);
         tried++;
-        const brief=await makeBrief(item,item.material);
-        if(brief)ready.set(contentHash(item.title,item.source),brief);
+        try{
+          const brief=await prepareFlash(item,item.material);
+          if(brief.body_en || brief.body_zh){
+            ready.set(hash,{body_en:brief.body_en||item.description||item.title, body_zh:brief.body_zh||brief.body_en||item.description||item.title});
+            if(brief.reason) console.warn('[CRON] flash prepared with fallback', hash, brief.reason);
+          }else{
+            const reason=brief.reason||'empty flash bodies';
+            failures.push({hash, title:item.title, reason});
+            console.warn('[CRON] flash skipped', hash, reason);
+          }
+        }catch(error){
+          const reason=error instanceof Error?error.message:'prepareFlash threw';
+          failures.push({hash, title:item.title, reason});
+          console.warn('[CRON] flash item failed', hash, reason);
+        }
       }));
     }
     const toPublish=newItems.filter(item=>ready.has(contentHash(item.title,item.source)));
     const translateBatches = async (titles: string[], lang: 'zh' | 'en') => {
       const out: Record<number,string> = {};
       for (let i=0; i<titles.length; i+=30) {
-        if (Date.now() - startTime > 80000) break;
+        if (Date.now() - startTime > 150000) break;
         const part = await translateTitles(titles.slice(i,i+30), lang);
         for (const [k,v] of Object.entries(part)) out[i+Number(k)] = v;
       }
@@ -352,6 +368,16 @@ export async function GET(request: NextRequest) {
     let indexNowStatus = 'skipped';
     if (writeSuccess > 0) {
       try {
+        for (const locale of ['en','zh','fil']) {
+          revalidatePath(`/${locale}`);
+          revalidatePath(`/${locale}/flashnews`);
+        }
+        revalidatePath('/news-sitemap.xml');
+        revalidatePath('/sitemap.xml');
+      } catch (e) {
+        console.warn('[CRON] Revalidate failed:', e);
+      }
+      try {
         const siteUrl = 'https://www.hashspring.com';
         const indexUrls: string[] = [];
         for (const rec of saved) {
@@ -379,68 +405,8 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Persist notifications first. Enrichment failures must not drop a published item.
-    let enriched=0, attempted=0;
-    if(OPENAI_KEY){
-      const materials=new Map(recentItems.map(i=>[contentHash(i.title,i.source),i.material]));
-      const pool:typeof records=[];
-      // Reserve one slot for archive recovery. Rotate over missing originals,
-      // including days when all six current slots would otherwise be full.
-      const filter={source_type:'eq.rss',body_en:'is.null',body_zh:'is.null',link:'not.is.null'};
-      const fields='content_hash,title,description,link,source,body_fil';
-      const tick=Math.floor(startTime/900000);
-      const pending=async(history:boolean)=>{
-        const qs=new URLSearchParams({...filter,select:fields,order:'pub_date.asc,content_hash.asc',
-          pub_date:(history?'lt.':'gte.')+new Date(cutoff).toISOString(),limit:'60'});
-        if(history){
-          const count=await supabaseQuery('flash_news?'+qs,{method:'HEAD',headers:{Prefer:'count=exact'},signal:AbortSignal.timeout(3500)});
-          const total=Number(count.headers.get('content-range')?.split('/')[1]);
-          if(!count.ok || !total)return [];
-          qs.set('offset',String(tick%total));
-        }else qs.set('order','pub_date.desc,content_hash.asc');
-        const res=await supabaseQuery('flash_news?'+qs,{signal:AbortSignal.timeout(4000)});
-        if(!res.ok)return [];
-        const data=await res.json();
-        return Array.isArray(data)?data.filter(row=>row.link && row.title):[];
-      }
-      const [recent,archive]=await Promise.all([
-        pool.length<6?pending(false).catch(()=>[]):[],pending(true).catch(()=>[])
-      ]);
-      const preserveFil=new Set<string>();
-      for(const row of [...recent,...archive]){
-        if(row.body_fil!=null)preserveFil.add(row.content_hash);
-      }
-      for(let j=0;j<recent.length;j++){
-        const row=recent[(tick*5+j)%recent.length];
-        if(!pool.some(r=>r.content_hash===row.content_hash))pool.push(row);
-      }
-      if(archive.length)pool.unshift(archive[0]);
-      if(pool.length<6)pool.push(...archive.slice(1,7-pool.length));
-      const distinct=new Set<string>();
-      const candidates=pool.filter(row=>{
-        if(distinct.has(row.source))return false;
-        distinct.add(row.source);
-        return true;
-      }).slice(0,6);
-      for (const item of pool){
-        if(candidates.length>=6) break;
-        if(!candidates.includes(item))candidates.push(item);
-      }
-      for(let i=0;i<candidates.length && Date.now()-startTime<108000;i+=3){
-        await Promise.allSettled(candidates.slice(i,i+3).map(async item=>{
-          attempted++;
-          const brief=await makeBrief(item,materials.get(item.content_hash)||'');
-          if(!brief)return;
-          const qs=new URLSearchParams({content_hash:'eq.'+item.content_hash,source_type:'eq.rss',body_zh:'is.null',body_en:'is.null',select:'content_hash'});
-          const preserve=preserveFil.has(item.content_hash);
-          if(!preserve)qs.set('body_fil','is.null');
-          const payload=preserve?{body_en:brief.body_en,body_zh:brief.body_zh}:brief;
-          const res=await supabaseQuery('flash_news?'+qs,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(payload),signal:AbortSignal.timeout(5000)});
-          if(res.ok && (await res.json()).length===1)enriched++;
-        }));
-      }
-      console.log('[CRON] Detailed briefs saved',enriched,'of',candidates.length);
-    }
+    // Already published flashes keep their stored bodies. New rows save summaries at insert.
+    const enriched=0, attempted=0;
     const elapsed = Date.now() - startTime;
     console.log(`[CRON] ✅ Published ${writeSuccess} items (${writeFail} failed) in ${elapsed}ms`);
 
@@ -451,7 +417,7 @@ export async function GET(request: NextRequest) {
       workerLastSeen: latestPubDate,
       fetched: allItems.length,
       new: newItems.length,
-      published: writeSuccess, tried, deferred:newItems.length-toPublish.length, enriched, attempted, pendingRetry:attempted-enriched,
+      published: writeSuccess, tried, deferred:newItems.length-toPublish.length, failures, enriched, attempted, pendingRetry:attempted-enriched,
       failed: writeFail,
       indexNow: indexNowStatus,
       elapsed: `${elapsed}ms`,

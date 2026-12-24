@@ -55,7 +55,7 @@ export const CHINESE_SOURCES = [
   },
   {
     name: 'PANews',
-    url: 'https://www.panewslab.com/rss/zh/index.xml',
+    url: 'https://www.panewslab.com/rss.xml',
     type: 'rss' as const,
     lang: 'zh',
   },
@@ -79,7 +79,7 @@ export const CHINESE_SOURCES = [
   },
   {
     name: 'TechFlow',
-    url: 'https://www.techflowpost.com/rss',
+    url: 'https://www.techflowpost.com/api/client/common/rss.xml',
     type: 'rss' as const,
     lang: 'zh',
   },
