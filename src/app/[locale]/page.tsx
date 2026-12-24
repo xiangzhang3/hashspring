@@ -132,8 +132,8 @@ export default async function HomePage({ params }: { params: { locale: string } 
   const important = flashItems.filter((item) => item.level === 'orange').slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-white">
-      <div className="mx-auto max-w-[1200px] px-4 py-5 md:px-0 md:py-6">
+    <div className="min-h-screen bg-[#f3f4f6]">
+      <div className="mx-auto max-w-[1200px] bg-white px-4 py-5 md:px-6 md:py-6">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -145,7 +145,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
           }) }}
         />
 
-        {articles.length > 0 && (
+        {leadItems.length > 0 && (
           <section className="grid items-stretch gap-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
             <HomepageAnalysisLead items={leadItems} locale={locale} />
             <aside className="flex h-full flex-col">
@@ -201,11 +201,6 @@ export default async function HomePage({ params }: { params: { locale: string } 
 
         <section className="mt-2 grid items-start gap-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
           <main className="min-w-0">
-            <div className="mb-3 flex items-center justify-end border-b border-slate-200 pb-3">
-              <div className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-600">
-                {isZh ? '自动刷新' : 'Auto refresh'}
-              </div>
-            </div>
             <LiveFlashFeed initialItems={flashItems} locale={locale} />
           </main>
 

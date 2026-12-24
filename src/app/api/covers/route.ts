@@ -23,7 +23,8 @@ export async function GET(request: NextRequest) {
   }
 
   const hero = request.nextUrl.searchParams.get('hero') === '1';
-  const { svg } = renderGeneratedCoverSvg({ id, slug: resolvedSlug, title, hero });
+  const dark = request.nextUrl.searchParams.get('dark') === '1';
+  const { svg } = renderGeneratedCoverSvg({ id, slug: resolvedSlug, title, hero, dark });
   return new NextResponse(svg, {
     headers: {
       'Content-Type': 'image/svg+xml; charset=utf-8',

@@ -10,10 +10,12 @@ async function load() {
 
 function styleFor(id, slug) {
   if (slug === 'bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas') return 'brown-gold';
+  if (slug === 'how-much-can-one-pce-rewrite-2027-research') return 'cream-green';
   return ['brown-gold', 'cream-green', 'dark-green', 'cream-amber'][Math.abs(id) % 4];
 }
 
 assert.equal(styleFor(93067, 'bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas'), 'brown-gold');
+assert.equal(styleFor(93079, 'how-much-can-one-pce-rewrite-2027-research'), 'cream-green');
 assert.equal(styleFor(93076), 'brown-gold');
 assert.equal(styleFor(93077), 'cream-green');
 assert.equal(styleFor(93078), 'dark-green');

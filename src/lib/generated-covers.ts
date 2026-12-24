@@ -3,9 +3,11 @@ export type CoverStyle = (typeof COVER_STYLES)[number];
 
 export const ATLAS_BITCOIN_SLUG =
   'bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas';
+export const PCE_RESEARCH_SLUG = 'how-much-can-one-pce-rewrite-2027-research';
 
 const STYLE_OVERRIDES: Record<string, CoverStyle> = {
   [ATLAS_BITCOIN_SLUG]: 'brown-gold',
+  [PCE_RESEARCH_SLUG]: 'cream-green',
 };
 
 export function coverStyleForArticle(id: number, slug?: string): CoverStyle {
@@ -14,9 +16,10 @@ export function coverStyleForArticle(id: number, slug?: string): CoverStyle {
   return COVER_STYLES[index];
 }
 
-export function generatedCoverPath(slug: string, options?: { hero?: boolean }): string {
+export function generatedCoverPath(slug: string, options?: { hero?: boolean; dark?: boolean }): string {
   const params = new URLSearchParams({ slug });
   if (options?.hero) params.set('hero', '1');
+  if (options?.dark) params.set('dark', '1');
   return `/api/covers?${params.toString()}`;
 }
 
@@ -117,20 +120,30 @@ function brownGoldCover(title: string, slug: string, hero = false): string {
 </svg>`;
 }
 
-function creamGreenCover(title: string, hero = false): string {
-  const lines = wrapTitle(title, 14, 3);
+function creamGreenCover(title: string, slug: string, hero = false): string {
+  const isPce = slug === PCE_RESEARCH_SLUG;
+  const lines = isPce ? ['一次 PCE，能改写多少', '关于 2027 年的判断？'] : wrapTitle(title, 14, 3);
   const copy = hero
     ? ''
     : `${titleBlock(lines, 64, 170, '#1c1915', 42, 56)}
-  <text x="64" y="360" fill="#6b6256" font-family="Inter, sans-serif" font-size="20">Comparison bars are decorative, not a data series</text>
+  ${isPce ? '<text x="64" y="290" fill="#6b6256" font-family="Inter, sans-serif" font-size="22">Inflation data and the 2027 rate path</text>' : '<text x="64" y="360" fill="#6b6256" font-family="Inter, sans-serif" font-size="20">Comparison bars are decorative, not a data series</text>'}
   <text x="64" y="620" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">HASHSPRING · 自动生成配图示意</text>`;
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="${escapeXml(title)}">
-  <rect width="1200" height="675" fill="#f4efe6"/>
-  <rect x="0" y="0" width="16" height="675" fill="#1f6b4a"/>
-  <text x="64" y="78" fill="#1f6b4a" font-family="Inter, sans-serif" font-size="18" font-weight="700" letter-spacing="3">HASHSPRING ANALYSIS</text>
-  ${copy}
-  <g font-family="Inter, sans-serif">
+  const bars = isPce
+    ? `<g font-family="Inter, Noto Sans CJK SC, sans-serif">
+    <text x="720" y="150" fill="#6b6256" font-size="18">11 月整体 PCE</text>
+    <rect x="720" y="172" width="300" height="46" fill="#e4dccb"/>
+    <rect x="720" y="172" width="250" height="46" fill="#1f6b4a"/>
+    <text x="980" y="204" fill="#1c1915" font-size="26" font-weight="800">3.8%</text>
+    <text x="720" y="280" fill="#6b6256" font-size="18">市场此前预期</text>
+    <rect x="720" y="302" width="300" height="46" fill="#e4dccb"/>
+    <rect x="720" y="302" width="236" height="46" fill="#c4a15a"/>
+    <text x="966" y="334" fill="#1c1915" font-size="26" font-weight="800">3.7%</text>
+    <text x="720" y="410" fill="#6b6256" font-size="18">上个月整体通胀</text>
+    <rect x="720" y="432" width="300" height="46" fill="#e4dccb"/>
+    <rect x="720" y="432" width="250" height="46" fill="#8a6232"/>
+    <text x="980" y="464" fill="#1c1915" font-size="26" font-weight="800">3.8%</text>
+  </g>`
+    : `<g font-family="Inter, sans-serif">
     <text x="720" y="150" fill="#6b6256" font-size="18">示意对照 A</text>
     <rect x="720" y="172" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="172" width="250" height="46" fill="#1f6b4a"/>
@@ -140,7 +153,14 @@ function creamGreenCover(title: string, hero = false): string {
     <text x="720" y="410" fill="#6b6256" font-size="18">示意对照 C</text>
     <rect x="720" y="432" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="432" width="250" height="46" fill="#8a6232"/>
-  </g>
+  </g>`;
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="${escapeXml(title)}">
+  <rect width="1200" height="675" fill="#f4efe6"/>
+  <rect x="0" y="0" width="16" height="675" fill="#1f6b4a"/>
+  <text x="64" y="78" fill="#1f6b4a" font-family="Inter, sans-serif" font-size="18" font-weight="700" letter-spacing="3">HASHSPRING ANALYSIS</text>
+  ${copy}
+  ${bars}
 </svg>`;
 }
 
@@ -193,20 +213,57 @@ function creamAmberCover(title: string, hero = false): string {
 </svg>`;
 }
 
+function darkHeroArt(slug: string, title: string): string {
+  const isPce = slug === PCE_RESEARCH_SLUG;
+  const bars = isPce
+    ? `<g font-family="Inter, Noto Sans CJK SC, sans-serif">
+    <text x="70" y="78" fill="#c4b49a" font-size="18">11 月整体 PCE</text>
+    <rect x="70" y="98" width="360" height="42" fill="#3a332b"/>
+    <rect x="70" y="98" width="300" height="42" fill="#1f6b4a"/>
+    <text x="448" y="128" fill="#f6f1e7" font-size="26" font-weight="800">3.8%</text>
+    <text x="70" y="198" fill="#c4b49a" font-size="18">市场此前预期</text>
+    <rect x="70" y="218" width="360" height="42" fill="#3a332b"/>
+    <rect x="70" y="218" width="282" height="42" fill="#c4a15a"/>
+    <text x="448" y="248" fill="#f6f1e7" font-size="26" font-weight="800">3.7%</text>
+    <text x="70" y="318" fill="#c4b49a" font-size="18">上个月整体通胀</text>
+    <rect x="70" y="338" width="360" height="42" fill="#3a332b"/>
+    <rect x="70" y="338" width="300" height="42" fill="#8a6232"/>
+    <text x="448" y="368" fill="#f6f1e7" font-size="26" font-weight="800">3.8%</text>
+  </g>`
+    : `<g>
+    <rect x="80" y="120" width="70" height="220" fill="#c4a15a"/>
+    <rect x="180" y="70" width="70" height="270" fill="#8fbf9f"/>
+    <rect x="280" y="170" width="70" height="170" fill="#c46b4a"/>
+    <rect x="380" y="100" width="70" height="240" fill="#e7d7b1"/>
+  </g>`;
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="520" viewBox="0 0 640 520" role="img" aria-label="${escapeXml(title)}">
+  <rect width="640" height="520" fill="#2a241c"/>
+  <text x="70" y="42" fill="#c4a15a" font-family="Inter, sans-serif" font-size="14" font-weight="700" letter-spacing="2">HASHSPRING ANALYSIS</text>
+  ${bars}
+  <text x="70" y="470" fill="#8d8270" font-family="Inter, sans-serif" font-size="14">HASHSPRING · 自动生成配图示意</text>
+</svg>`;
+}
+
 export function renderGeneratedCoverSvg(options: {
   id: number;
   slug: string;
   title: string;
   hero?: boolean;
+  dark?: boolean;
 }): { style: CoverStyle; svg: string } {
   const style = coverStyleForArticle(options.id, options.slug);
   const title = options.title || 'HashSpring Analysis';
+  if (options.dark) {
+    return { style, svg: darkHeroArt(options.slug, title) };
+  }
   const hero = Boolean(options.hero);
   const svg =
     style === 'brown-gold'
       ? brownGoldCover(title, options.slug, hero)
       : style === 'cream-green'
-        ? creamGreenCover(title, hero)
+        ? creamGreenCover(title, options.slug, hero)
         : style === 'dark-green'
           ? darkGreenCover(title, hero)
           : creamAmberCover(title, hero);
