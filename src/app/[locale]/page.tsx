@@ -1,6 +1,7 @@
 import {DailyLinks} from '@/components/DailyLinks';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import dynamic from 'next/dynamic';
@@ -165,6 +166,7 @@ async function fetchHomepageFlash(locale: Locale, limit = 8): Promise<FlashItem[
 
 export async function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {
   const locale = params.locale as Locale;
+  if (locale !== 'en' && locale !== 'zh' && locale !== 'fil') notFound();
   const isEn = locale === 'en';
   const isZh = locale === 'zh';
 
@@ -207,6 +209,7 @@ export async function generateMetadata({ params }: { params: { locale: string } 
 
 export default async function HomePage({ params }: { params: { locale: string } }) {
   const locale = params.locale as Locale;
+  if (locale !== 'en' && locale !== 'zh' && locale !== 'fil') notFound();
   const dict = await getDictionary(locale);
   const isZh = locale === 'zh';
 

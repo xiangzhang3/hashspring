@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { probeAnalysisStore } from '@/lib/server/articles';
+import { fetchFlashBySlug } from '@/lib/server/flash-content';
 import { supabaseSelect } from '@/lib/server/supabase';
 import { unavailableResponse } from '@/lib/server/unavailable';
 
@@ -8,11 +9,16 @@ const VALID_LOCALES = ['en', 'zh', 'fil'];
 const DEFAULT_LOCALE = 'en';
 const NOT_FOUND_SEGMENT = '__hashspring_not_found__';
 const CANONICAL_HOST = 'www.hashspring.com';
-const KNOWN_TEXT_FILES = new Set([
+const KNOWN_ROOT_FILES = new Set([
   'robots.txt',
   'llms.txt',
   'hashspring2026indexnow.txt',
+  'sitemap.xml',
+  'news-sitemap.xml',
+  'manifest.json',
+  'favicon.ico',
 ]);
+const ROOT_FILE_PATH = /^\/[^/]+\.(?:txt|xml|json|js|css|map|woff2?)$/i;
 
 async function analysisExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
   const slug = decodeURIComponent(id);
@@ -64,7 +70,8 @@ export async function middleware(request: NextRequest) {
   const skipPrefixes = ['_next', 'api', 'admin', 's', 'sitemap', 'robots.txt', 'llms.txt', 'favicon.ico', 'hashspring2026indexnow.txt'];
   const isStaticFile = /\.(svg|png|jpg|jpeg|gif|webp|ico|xml|txt|json|js|css|woff2?)$/.test(pathname);
 
-  if (/^\/[^/]+\.txt$/.test(pathname) && !KNOWN_TEXT_FILES.has(firstSegment)) {
+  // Unknown root files used to fall through to /[locale] and crash with 500.
+  if (ROOT_FILE_PATH.test(pathname) && !KNOWN_ROOT_FILES.has(firstSegment)) {
     return new NextResponse('Not Found', { status: 404, headers: { 'X-Robots-Tag': 'noindex' } });
   }
 
@@ -89,8 +96,15 @@ export async function middleware(request: NextRequest) {
     const locale = detailMatch[1];
     const kind = detailMatch[2];
     const id = detailMatch[3];
-    // The flash page resolves archived aliases and source summaries before deciding 404.
-    if (kind === 'flash') return NextResponse.next();
+    // Flash lookup resolves archived aliases and source summaries before a 404.
+    // Rewrite missing IDs here so loading.tsx cannot stream a 200 soft 404.
+    if (kind === 'flash') {
+      const lookup = await fetchFlashBySlug(id, locale);
+      if (lookup.status === 'missing') {
+        return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
+      }
+      return NextResponse.next();
+    }
     const exists = await analysisExists(id);
     if (exists === 'no') {
       return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));

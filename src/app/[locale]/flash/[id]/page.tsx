@@ -14,6 +14,7 @@ const getFlashLookup = cache(async (id: string, locale: string) => fetchFlashByS
 export async function generateMetadata({ params }: { params: { locale: string; id: string } }): Promise<Metadata> {
   const locale = params.locale as Locale;
   const lookup = await getFlashLookup(params.id, locale);
+  if (lookup.status === 'missing') notFound();
 
   const article = lookup.status === 'ok' ? lookup.item : null;
   const slugTitle = decodeURIComponent(params.id).replace(/-[a-z0-9]{4,10}$/, '').replace(/-/g, ' ');
@@ -59,14 +60,12 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       description,
       images: [ogImage],
     },
-    robots: lookup.status === 'missing'
-      ? { index: false, follow: true }
-      : {
-          index: true,
-          follow: true,
-          'max-snippet': -1,
-          'max-video-preview': -1,
-        },
+    robots: {
+      index: true,
+      follow: true,
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
   };
 }
 
