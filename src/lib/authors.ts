@@ -65,22 +65,29 @@ export function rewriteFirstPublishedFooterLine(line: string | null | undefined)
 
   const englishPeriod = core.endsWith('.') ? '.' : '';
   const englishCore = englishPeriod ? core.slice(0, -1).trim() : core;
-  const englishPatterns = [
-    /^hashspring\s+first published in\s+(.+)$/i,
-    /^hashspring\s+originally published in\s+(.+)$/i,
-    /^hashspring\s+premiered in\s+(.+)$/i,
-    /^hashspring\s+launched first in\s+(.+)$/i,
-    /^hashspring\s+was first launched in\s+(.+)$/i,
-    /^hashspring\s+debut(?:ed)? in\s+(.+)$/i,
-    /^first published by\s+hashspring\s+in\s+(.+)$/i,
-    /^originally published by\s+hashspring\s+in\s+(.+)$/i,
-  ];
-  for (const pattern of englishPatterns) {
-    const matched = englishCore.match(pattern);
-    if (matched?.[1]) return leading + 'first published in ' + matched[1].trim() + englishPeriod + trailing;
-  }
+  const englishRegion = englishFirstPublishedRegion(englishCore);
+  if (englishRegion) return leading + 'first published in ' + englishRegion + englishPeriod + trailing;
 
   return original;
+}
+
+const ENGLISH_FOOTER_REGIONS = ['Hong Kong', 'Singapore', 'Seoul', 'Dubai', 'Bangkok', 'Tokyo'];
+
+function englishFirstPublishedRegion(core: string): string | null {
+  if (!core || core.length > 90 || !/hashspring/i.test(core)) return null;
+  if (
+    !/\b(publish(?:ed|ing)?|launch(?:ed|ing)?|premier(?:e|ed|ing)?|debut(?:ed|ing)?|releas(?:e|ed|ing)|exclusive(?:ly)?|originally|first)\b/i.test(
+      core,
+    )
+  ) {
+    return null;
+  }
+
+  for (const region of ENGLISH_FOOTER_REGIONS) {
+    const regionPattern = region.replace(/\s+/g, '\\s+');
+    if (new RegExp(regionPattern + '$', 'i').test(core)) return region;
+  }
+  return null;
 }
 
 function publicCopyLine(line: string | null | undefined): string {

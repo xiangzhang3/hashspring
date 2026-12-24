@@ -66,6 +66,19 @@ assert.equal(rewriteFirstPublishedFooterLine('HashSpring launched first in Seoul
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring was first launched in Dubai.'), 'first published in Dubai.');
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring debut in Hong Kong'), 'first published in Hong Kong');
 assert.equal(rewriteFirstPublishedFooterLine('First published by HashSpring in Dubai.'), 'first published in Dubai.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring exclusive first published in Bangkok.'), 'first published in Bangkok.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first launched in Dubai.'), 'first published in Dubai.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring exclusively published in Dubai'), 'first published in Dubai');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于迪拜首发'), '于迪拜首发');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first released in Tokyo.'), 'first published in Tokyo.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring debuting in Singapore'), 'first published in Singapore');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring launched in Dubai.'), 'first published in Dubai.');
+assert.equal(rewriteFirstPublishedFooterLine('Originally published by HashSpring in Bangkok.'), 'first published in Bangkok.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring released this report from Bangkok.'), 'first published in Bangkok.');
+assert.equal(
+  stripContributorPrefixFromHtml('<p>HashSpring 于迪拜首发</p>'),
+  '<p>于迪拜首发</p>',
+);
 assert.equal(rewriteFirstPublishedFooterLine('于新加坡首发'), '于新加坡首发');
 assert.equal(rewriteFirstPublishedFooterLine('first published in Singapore'), 'first published in Singapore');
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring Research'), 'HashSpring Research');
