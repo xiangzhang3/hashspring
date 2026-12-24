@@ -23,6 +23,7 @@ export interface ArticleRecord {
   source: string;
   source_url: string;
   published_at: string;
+  editorial_updated_at?:string;
   read_time: number;
   views: number;
   char_count: number;
@@ -34,7 +35,7 @@ export type ArticleLookup =
   | { status: 'unavailable' };
 
 const DETAIL_SELECT =
-  'id,slug,title,title_en,title_fil,excerpt,excerpt_en,excerpt_fil,content,content_en,content_fil,content_html,content_html_en,content_html_fil,cover_image,category,author,tags,locale,source,source_url,published_at,read_time,views,char_count';
+  'id,slug,title,title_en,title_fil,excerpt,excerpt_en,excerpt_fil,content,content_en,content_fil,content_html,content_html_en,content_html_fil,cover_image,category,author,tags,locale,source,source_url,published_at,editorial_updated_at,read_time,views,char_count';
 
 const LIST_SELECT =
   'id,slug,title,excerpt,title_en,title_fil,excerpt_en,excerpt_fil,cover_image,category,author,tags,published_at,read_time,views,char_count,locale,source';

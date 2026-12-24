@@ -1,3 +1,5 @@
+import {recoveredFlash} from '@/lib/recovered';
+import {lookupArchive} from '@/lib/flash-lookup';
 import { NextRequest } from 'next/server';
 import type { FlashItem } from '@/components/FlashFeed';
 import { extractShortHash, generateSeoSlug } from '@/lib/seo';
@@ -80,10 +82,10 @@ function localizedTitle(row: FlashRow, locale: string): string {
 function localizedBody(row: FlashRow, locale: string): string {
   const preferred =
     locale === 'zh'
-      ? row.description_zh || row.body_zh || row.description
+      ? row.body_zh || row.description_zh || row.description
       : locale === 'fil'
-        ? row.description_fil || row.body_fil || row.description_en || row.body_en || row.description
-        : row.description_en || row.body_en || row.description;
+        ? row.description_fil || row.body_fil || row.body_en || row.description_en || row.description
+        : row.body_en || row.description_en || row.description;
   let body = sanitizeBody(preferred || '');
   if (!body) {
     body = sanitizeBody(
@@ -99,12 +101,13 @@ function localizedBody(row: FlashRow, locale: string): string {
 export function flashRowToItem(row: FlashRow, locale: string): FlashItem {
   const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
   const body = localizedBody(row, locale);
-  let desc = (row.description || body || '').split('\n\n📰')[0].trim();
+  let desc = (body || row.description || '').split('\n\n📰')[0].trim();
   if (desc.length > 160) desc = `${desc.slice(0, 157)}...`;
   const level = row.level === 'red' || row.level === 'orange' || row.level === 'blue' ? row.level : 'blue';
   return {
     id: seoSlug,
     level,
+    publishedAt: row.pub_date || undefined,
     time: relativeTime(row.pub_date || '', locale),
     title: localizedTitle(row, locale) || seoSlug,
     description: desc || undefined,
@@ -115,15 +118,6 @@ export function flashRowToItem(row: FlashRow, locale: string): FlashItem {
     source: row.source || undefined,
     link: row.link || undefined,
   };
-}
-
-function rowMatchesSlug(row: FlashRow, slug: string): boolean {
-  const decoded = decodeURIComponent(slug);
-  const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
-  if (decoded === seoSlug || decoded === row.content_hash) return true;
-  const shortHash = extractShortHash(decoded);
-  const hash = (row.content_hash || '').replace(/^h/, '');
-  return Boolean(shortHash) && (hash.startsWith(shortHash) || hash.includes(shortHash) || seoSlug.endsWith(`-${shortHash}`));
 }
 
 const FALLBACK_TTL_MS = 60_000;
@@ -199,34 +193,14 @@ export async function fetchFlashList(locale: string, limit = 30): Promise<{ item
 
 export async function fetchFlashBySlug(slug: string, locale: string): Promise<FlashLookup> {
   const decoded = decodeURIComponent(slug);
-  const shortHash = extractShortHash(decoded);
-  const filters = [
-    `flash_news?select=${FLASH_SELECT}&content_hash=eq.${encodeURIComponent(decoded)}&limit=1`,
-  ];
-  if (shortHash && shortHash !== decoded) {
-    filters.push(
-      `flash_news?select=${FLASH_SELECT}&content_hash=like.*${encodeURIComponent(shortHash)}&limit=5`,
-    );
-  } else if (shortHash) {
-    filters.push(
-      `flash_news?select=${FLASH_SELECT}&content_hash=like.*${encodeURIComponent(shortHash)}&limit=5`,
-    );
-  }
-
-  let sawUnavailable = false;
-  for (const query of filters) {
-    const result = await supabaseSelect<FlashRow[]>(query, { revalidate: 60 });
-    if (!result.ok) {
-      sawUnavailable = true;
-      continue;
-    }
-    const rows = Array.isArray(result.data) ? result.data : [];
-    const match = rows.find((row) => rowMatchesSlug(row, decoded)) || (rows.length === 1 ? rows[0] : null);
-    if (match) {
-      return { status: 'ok', item: flashRowToItem(match, locale), source: 'supabase' };
-    }
-  }
-
+  const restored = recoveredFlash(decoded,locale);
+  if(restored) return {status:'ok',item:restored,source:'fallback'};
+  const match = await lookupArchive<FlashRow>(decoded,FLASH_SELECT,async query=>{
+    const result = await supabaseSelect<FlashRow[]>(query,{revalidate:60});
+    return result.ok ? result.data : undefined;
+  });
+  const sawUnavailable = match === undefined;
+  if(match) return {status:'ok',item:flashRowToItem(match,locale),source:'supabase'};
   const fallback = await fetchFallbackBySlug(decoded, locale);
   if (fallback.status === 'ok') return fallback;
   if (sawUnavailable) return { status: 'unavailable' };

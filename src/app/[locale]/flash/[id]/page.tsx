@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const source = article?.source || 'HashSpring';
 
   return {
-    title: `${title} | HashSpring`,
+    title,
     description,
     keywords: [category, 'crypto', 'blockchain', 'news', source].filter(Boolean),
     alternates: {
@@ -39,7 +39,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       } as Record<string, string>,
     },
     openGraph: {
-      title: `${title} | HashSpring`,
+      title,
       description,
       type: 'article',
       url: pageUrl,
@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     twitter: {
       card: 'summary',
       site: '@hashspring',
-      title: `${title} | HashSpring`,
+      title,
       description,
     },
     robots: lookup.status === 'missing'
@@ -68,7 +68,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
 
 function ArticleJsonLd({ title, description, url, datePublished, category, source }: {
   title: string; description: string; url: string;
-  datePublished: string; category: string; source: string;
+  datePublished?: string; category: string; source: string;
 }) {
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -153,7 +153,7 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
         title={article.title}
         description={description}
         url={pageUrl}
-        datePublished={new Date().toISOString()}
+        datePublished={article.publishedAt}
         category={article.category}
         source={article.source || 'HashSpring'}
       />

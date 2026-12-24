@@ -209,7 +209,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             headline: localizedArticle.title,
             description: localizedArticle.excerpt,
             datePublished: localizedArticle.published_at,
-            dateModified: localizedArticle.published_at,
+            dateModified: localizedArticle.editorial_updated_at || localizedArticle.published_at,
             author: {
               '@type': 'Organization',
               name: localizedArticle.author || 'HashSpring Research',
@@ -273,6 +273,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
               <span>{localizedArticle.author || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
               <span>{formatDate(localizedArticle.published_at, locale)}</span>
+              {localizedArticle.editorial_updated_at && <span>{isEn?'Updated ':'更新 '}{formatDate(localizedArticle.editorial_updated_at,locale)}</span>}
               <span>{isEn ? `${readTime} min read` : `${readTime} 分钟阅读`}</span>
               {localizedArticle.views > 0 && (
                 <span>{localizedArticle.views.toLocaleString()} {isEn ? 'views' : '阅读'}</span>

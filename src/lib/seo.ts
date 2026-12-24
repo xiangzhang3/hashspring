@@ -12,7 +12,7 @@ export function generateSeoSlug(title: string, hashId: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 60);
-  const shortHash = (hashId || '').replace(/^h/, '').slice(0, 8);
+  const shortHash = hashId?.match(/-([0-9a-f]{8})$/i)?.[1] || (hashId || '').replace(/^h/, '').slice(0, 8);
   return slug ? `${slug}-${shortHash}` : hashId;
 }
 

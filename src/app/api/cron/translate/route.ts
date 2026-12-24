@@ -85,7 +85,8 @@ async function supabasePatch(table: string, matchCol: string, matchVal: string, 
 
 export async function GET(request: NextRequest) {
   // Verify cron secret in production
-  if (CRON_SECRET) {
+  if (!CRON_SECRET) return NextResponse.json({error:'Cron not configured'},{status:503});
+  {
     const auth = request.headers.get('authorization');
     if (auth !== `Bearer ${CRON_SECRET}`) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -96,7 +97,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (CRON_SECRET) {
+  if (!CRON_SECRET) return NextResponse.json({error:'Cron not configured'},{status:503});
+  {
     const apiKey = request.headers.get('x-api-key') || '';
     const auth = request.headers.get('authorization');
     if (apiKey !== CRON_SECRET && auth !== `Bearer ${CRON_SECRET}`) {

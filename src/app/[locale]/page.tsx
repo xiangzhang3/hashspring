@@ -264,12 +264,22 @@ export default async function HomePage({ params }: { params: { locale: string } 
           </Link>
         </div>
 
+        {articles.length > 0 && <section className="mb-7 border-t-4 border-blue-600 bg-white p-5 dark:bg-slate-900 md:p-8">
+          <Link className="text-sm font-bold uppercase tracking-widest text-blue-600" href={`/${locale}/analysis`}>{isZh ? '最新分析' : 'Latest analysis'} →</Link>
+          <div className="mt-4 grid gap-6 lg:grid-cols-3">
+          {articles.slice(0,3).map((a,i) => <Link key={a.slug} className={i===0 ? 'group lg:col-span-2 lg:row-span-2' : 'group border-t pt-3'} href={`/${locale}/analysis/${a.slug}`}>
+            <h2 className={'font-black tracking-tight group-hover:text-blue-600 '+(i===0?'text-3xl md:text-[42px] md:leading-[1.12]':'text-xl leading-snug')}>{a.title}</h2>
+            {!i && <p className="mt-4 line-clamp-3 text-lg leading-7 text-slate-600 dark:text-slate-300">{a.excerpt}</p>}
+            <time className="mt-3 block text-xs text-slate-500">{relativeTime(a.published_at,locale)}</time>
+          </Link>)}</div>
+        </section>}
+
         {breaking.length > 0 && (
           <section className="mb-5 grid gap-3 lg:grid-cols-3">
             {breaking.map((item) => (
               <Link key={item.id} href={`/${locale}/flash/${encodeURIComponent(item.id)}`} className="group rounded-2xl border border-red-200 bg-red-50 p-4 no-underline transition hover:-translate-y-0.5 hover:shadow-md dark:border-red-950 dark:bg-red-950/20">
                 <div className="text-[10px] font-black tracking-[0.18em] text-red-600">BREAKING</div>
-                <h2 className="mt-2 text-base font-black leading-6 text-slate-950 group-hover:text-red-700 dark:text-white">{item.title}</h2>
+                <h2 className="mt-2 text-xl font-black leading-7 text-slate-950 group-hover:text-red-700 dark:text-white">{item.title}</h2>
                 <div className="mt-3 flex justify-between text-xs text-slate-500"><span>{item.source || item.category}</span><span>{item.time}</span></div>
               </Link>
             ))}
@@ -281,7 +291,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
             <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
               <div>
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-slate-400">{isZh ? '24/7 NEWSWIRE' : '24/7 NEWSWIRE'}</div>
-                <h2 className="mt-1 text-xl font-black text-slate-950 dark:text-white">{isZh ? '最新快讯' : 'Latest Updates'}</h2>
+                <h2 className="mt-1 text-2xl font-black text-slate-950 dark:text-white">{isZh ? '最新快讯' : 'Latest Updates'}</h2>
               </div>
               <div className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-600">{isZh ? '自动刷新' : 'Auto refresh'}</div>
             </div>
@@ -307,14 +317,14 @@ export default async function HomePage({ params }: { params: { locale: string } 
             <FearGreedGauge locale={locale} />
             <CoinGeckoTrending locale={locale} />
 
-            {articles.length > 0 && (
+            {articles.length > 3 && (
               <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900/70">
                 <div className="flex items-center justify-between">
                   <h3 className="font-black text-slate-950 dark:text-white">{isZh ? '深度分析' : 'Analysis'}</h3>
                   <Link href={`/${locale}/analysis`} className="text-xs font-bold text-[#0066FF] no-underline">{dict.viewAll}</Link>
                 </div>
                 <div className="mt-3 space-y-4">
-                  {articles.slice(0,4).map(article => (
+                  {articles.slice(3,6).map(article => (
                     <Link key={article.id} href={`/${locale}/analysis/${article.slug}`} className="block border-t border-slate-100 pt-3 first:border-0 first:pt-0 no-underline dark:border-slate-800">
                       <div className="text-sm font-bold leading-5 text-slate-900 dark:text-slate-100">{article.title}</div>
                       <div className="mt-1 text-[11px] text-slate-400">{relativeTime(article.published_at, locale)}</div>

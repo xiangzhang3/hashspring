@@ -136,7 +136,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
       setNextArticle(null);
     }
     async function fetchData() {
-      let foundArticle: FlashItem | null = null;
+      let foundArticle: FlashItem | null = initialArticle || null;
       let relatedItems: FlashItem[] = [];
       let moreItems: FlashItem[] = [];
 
@@ -149,7 +149,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
             if (cancelled) return;
             const result = findArticleById(items, articleId);
             if (result.article) {
-              foundArticle = result.article;
+              foundArticle = initialArticle || result.article;
               setPrevArticle(result.prevArticle);
               setNextArticle(result.nextArticle);
               relatedItems = result.related.length > 0 ? result.related : result.moreNews;
@@ -222,11 +222,11 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
   if (error || !article) {
     return (
       <div className="max-w-[1200px] mx-auto px-5 py-12 text-center">
-        <h1 className="text-2xl font-bold mb-4">{isEn ? 'Article Not Found' : '文章未找到'}</h1>
+        <h1 className="text-2xl font-bold mb-4">{isEn ? 'Article temporarily unavailable' : '快訊暫時無法載入'}</h1>
         <p className="text-gray-500 mb-6">
           {isEn
-            ? 'This flash news item may have expired or the link is invalid.'
-            : '該快訊可能已過期或連結無效。'}
+            ? 'Please retry shortly.'
+            : '請稍後再試。'}
         </p>
         <Link href={`/${locale}/flashnews`} className="text-blue-500 hover:underline">
           {isEn ? 'View All Flash News →' : '查看全部快訊 →'}
@@ -237,30 +237,9 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
 
   const detectedCoins = detectCoins(article.title);
   const sourceDomain = article.link ? extractDomain(article.link) : '';
-  const publishTime = new Date().toISOString();
-
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'NewsArticle',
-    headline: article.title,
-    datePublished: publishTime,
-    dateModified: publishTime,
-    author: { '@type': 'Organization', name: 'HashSpring', url: 'https://www.hashspring.com' },
-    publisher: {
-      '@type': 'Organization',
-      name: 'HashSpring',
-      url: 'https://www.hashspring.com',
-      logo: { '@type': 'ImageObject', url: 'https://www.hashspring.com/favicon.ico' },
-    },
-    description: article.title,
-    mainEntityOfPage: `https://www.hashspring.com/${locale}/flash/${articleId}`,
-    articleSection: article.category,
-    keywords: [article.category, 'crypto', 'blockchain', ...(detectedCoins.map(c => c.display))].join(', '),
-  };
-
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+
 
       {/* Breadcrumb */}
       <div className="max-w-[1200px] mx-auto px-5 pt-4">
