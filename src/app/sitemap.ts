@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { fetchArticleSitemapRows } from '@/lib/server/articles';
+import { fetchAuthorDirectory } from '@/lib/server/authors';
 import { fetchFlashSitemapRows } from '@/lib/server/flash-content';
 import { generateSeoSlug } from '@/lib/seo';
 
@@ -63,6 +64,12 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
     ];
     for (const slug of categories) {
       pages.push(...localized(`/category/${slug}`, now, 'daily', 0.6));
+    }
+
+    const { authors } = await fetchAuthorDirectory();
+    for (const author of authors) {
+      const lastModified = author.latestPublishedAt ? new Date(author.latestPublishedAt) : now;
+      pages.push(...localized(`/author/${author.slug}`, lastModified, 'weekly', 0.55));
     }
 
     return pages;

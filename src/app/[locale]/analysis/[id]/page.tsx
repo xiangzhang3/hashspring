@@ -2,13 +2,14 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
 
+import { AuthorLink } from '@/components/AuthorLink';
 import { Sidebar } from '@/components/Sidebar';
 import { ReadingProgressBar, TableOfContents } from '@/components/ArticleReadingBar';
 import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
 import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
-import { analysisDetailUrl } from '@/lib/seo';
+import { analysisDetailUrl, authorUrl } from '@/lib/seo';
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -213,7 +214,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             author: {
               '@type': 'Organization',
               name: localizedArticle.author || 'HashSpring Research',
-              url: 'https://www.hashspring.com',
+              url: authorUrl(locale, localizedArticle.author || '') || 'https://www.hashspring.com',
             },
             publisher: {
               '@type': 'Organization',
@@ -271,7 +272,11 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             )}
 
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
-              <span>{localizedArticle.author || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
+              <AuthorLink
+                author={localizedArticle.author}
+                locale={locale}
+                fallback={isEn ? 'HashSpring Desk' : 'HashSpring 编辑部'}
+              />
               <span>{formatDate(localizedArticle.published_at, locale)}</span>
               {localizedArticle.editorial_updated_at && <span>{isEn?'Updated ':'更新 '}{formatDate(localizedArticle.editorial_updated_at,locale)}</span>}
               <span>{isEn ? `${readTime} min read` : `${readTime} 分钟阅读`}</span>
