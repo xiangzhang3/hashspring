@@ -79,7 +79,7 @@ export default async function AboutPage({ params }: { params: { locale: string }
             ? 'For press inquiries, partnerships, or advertising, reach us at:'
             : '如有媒體查詢、合作或廣告需求，請聯繫：'}
         </p>
-        <p className="text-blue-500 font-medium">contact@hashspring.com</p>
+        <p className="text-blue-500 font-medium">quanqiukefei1@Gmail.com</p>
       </div>
     </div>
   );
