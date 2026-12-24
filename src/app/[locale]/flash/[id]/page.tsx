@@ -25,6 +25,8 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const pageUrl = flashDetailUrl(locale, canonicalSlug);
   const category = article?.category || 'Crypto';
   const source = article?.source || 'HashSpring';
+  // Per-article share image (same generator analysis pages use) instead of the shared brand image.
+  const ogImage = `https://www.hashspring.com/api/og?title=${encodeURIComponent(title)}&type=flash`;
 
   return {
     title: title + ' | HashSpring',
@@ -47,14 +49,15 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       siteName: 'HashSpring',
       section: category,
       tags: [category, 'crypto', 'blockchain'],
-      images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: title }],
+      images: [{ url: ogImage, width: 1200, height: 630, alt: title }],
       locale: locale === 'zh' ? 'zh_TW' : locale === 'fil' ? 'fil_PH' : 'en_US',
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       site: '@hashspring',
       title,
       description,
+      images: [ogImage],
     },
     robots: lookup.status === 'missing'
       ? { index: false, follow: true }

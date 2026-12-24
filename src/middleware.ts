@@ -50,6 +50,11 @@ export async function middleware(request: NextRequest) {
     }
   }
 
+  // Legacy feed aliases without a locale → English feed (these used to fall through to a 500).
+  if (pathname === '/rss.xml' || pathname === '/feed.xml') {
+    return NextResponse.redirect(new URL(`/${DEFAULT_LOCALE}/feed.xml`, request.url), 301);
+  }
+
   // Root path → default locale
   if (pathname === '/') {
     return NextResponse.redirect(new URL(`/${DEFAULT_LOCALE}`, request.url), 301);
