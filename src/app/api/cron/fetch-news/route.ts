@@ -369,18 +369,28 @@ export async function GET(request: NextRequest) {
     let enriched=0;
     if(OPENAI_KEY){
       const materials=new Map(recentItems.map(i=>[contentHash(i.title,i.source),i.material]));
-      const candidates=saved.slice().sort((a,b)=>(materials.get(b.content_hash)?.length||0)-(materials.get(a.content_hash)?.length||0)).slice(0,6);
-      if(candidates.length<6){
-        const qs=new URLSearchParams({select:'content_hash,title,description,link',source_type:'eq.rss',body_zh:'is.null',body_en:'is.null',pub_date:'gte.'+new Date(cutoff).toISOString(),order:'pub_date.desc',limit:'60'});
+      const pool=saved.slice().sort((a,b)=>(materials.get(b.content_hash)?.length||0)-(materials.get(a.content_hash)?.length||0));
+      if(pool.length<6){
+        const qs=new URLSearchParams({select:'content_hash,title,description,link,source',source_type:'eq.rss',body_zh:'is.null',body_en:'is.null',pub_date:'gte.'+new Date(cutoff).toISOString(),order:'pub_date.desc',limit:'60'});
         const response=await supabaseQuery('flash_news?'+qs,{signal:AbortSignal.timeout(5000)}).catch(()=>null);
         const pending=response?.ok?await response.json().catch(()=>[]):[];
         if(Array.isArray(pending)){
           const start=Math.floor(startTime/900000)*6;
-          for(let j=0;j<pending.length && candidates.length<6;j++){
+          for(let j=0;j<pending.length;j++){
             const row=pending[(start+j)%pending.length];
-            if(row.link && row.description && !candidates.some(r=>r.content_hash===row.content_hash))candidates.push(row);
+            if(row.link && row.description && !pool.some(r=>r.content_hash===row.content_hash))pool.push(row);
           }
         }
+      }
+      const distinct=new Set<string>();
+      const candidates=pool.filter(row=>{
+        if(distinct.has(row.source))return false;
+        distinct.add(row.source);
+        return true;
+      }).slice(0,6);
+      for (const item of pool){
+        if(candidates.length>=6) break;
+        if(!candidates.includes(item))candidates.push(item);
       }
       for(let i=0;i<candidates.length && Date.now()-startTime<140000;i+=3){
         await Promise.allSettled(candidates.slice(i,i+3).map(async item=>{
