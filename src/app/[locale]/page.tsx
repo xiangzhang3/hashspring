@@ -120,13 +120,15 @@ export default async function HomePage({ params }: { params: { locale: string } 
   }
 
   const articles = await localizeArticleList(rawArticles, locale);
-  const leadItems = articles.slice(0, 5).map((article) => ({
-    id: article.id,
-    slug: article.slug,
-    title: article.title,
-    excerpt: cleanExcerpt(article.excerpt || ''),
-    author: article.author,
-  }));
+  const leadArticle = articles[0]
+    ? {
+        id: articles[0].id,
+        slug: articles[0].slug,
+        title: articles[0].title,
+        excerpt: cleanExcerpt(articles[0].excerpt || ''),
+        author: articles[0].author,
+      }
+    : null;
   const stacked = articles.slice(1, 5);
   const breaking = flashItems.filter((item) => item.level === 'red').slice(0, 3);
   const important = flashItems.filter((item) => item.level === 'orange').slice(0, 5);
@@ -145,9 +147,9 @@ export default async function HomePage({ params }: { params: { locale: string } 
           }) }}
         />
 
-        {articles.length > 0 && (
+        {leadArticle && (
           <section className="grid items-stretch gap-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-            <HomepageAnalysisLead items={leadItems} locale={locale} />
+            <HomepageAnalysisLead article={leadArticle} locale={locale} />
             <aside className="flex h-full flex-col">
               {stacked.map((article) => (
                 <Link
@@ -201,11 +203,6 @@ export default async function HomePage({ params }: { params: { locale: string } 
 
         <section className="mt-2 grid items-start gap-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
           <main className="min-w-0">
-            <div className="mb-3 flex items-center justify-end border-b border-slate-200 pb-3">
-              <div className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-600">
-                {isZh ? '自动刷新' : 'Auto refresh'}
-              </div>
-            </div>
             <LiveFlashFeed initialItems={flashItems} locale={locale} />
           </main>
 
