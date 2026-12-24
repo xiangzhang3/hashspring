@@ -81,7 +81,6 @@ export default async function FlashNewsPage({ params }: { params: { locale: stri
           <LiveFlashFeed
             initialItems={initialItems}
             locale={locale}
-            adLabel={dict.adLabel}
           />
         </div>
         <Sidebar dict={dict} locale={locale} />

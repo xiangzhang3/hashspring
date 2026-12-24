@@ -15,14 +15,12 @@ import FlashFeedAnimations from '@/components/flash/FlashFeedAnimations';
 interface LiveFlashFeedProps {
   initialItems: FlashItem[];
   locale: Locale;
-  adLabel: string;
   categories?: string[];
 }
 
 export default function LiveFlashFeed({
   initialItems,
   locale,
-  adLabel,
   categories,
 }: LiveFlashFeedProps) {
   const [items, setItems] = useState<FlashItem[]>(initialItems);
@@ -345,7 +343,7 @@ export default function LiveFlashFeed({
         <>
           {filteredItems.length > 0 ? (
             <div>
-              {filteredItems.map((item, i) => {
+              {filteredItems.map((item) => {
                 const isNew = newItemIds.has(item.id);
                 const isNewRed = isNew && item.level === 'red';
                 return (
@@ -356,7 +354,6 @@ export default function LiveFlashFeed({
                     <FlashFeed
                       items={[item]}
                       locale={locale}
-                      adLabel={i === 4 ? adLabel : ''}
                     />
                   </div>
                 );

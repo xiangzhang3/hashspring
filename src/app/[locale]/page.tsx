@@ -292,7 +292,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
               </div>
               <div className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-600">{isZh ? '自动刷新' : 'Auto refresh'}</div>
             </div>
-            <LiveFlashFeed initialItems={flashItems} locale={locale} adLabel={dict.adLabel} />
+            <LiveFlashFeed initialItems={flashItems} locale={locale} />
           </main>
 
           <aside className="space-y-5 xl:sticky xl:top-20">

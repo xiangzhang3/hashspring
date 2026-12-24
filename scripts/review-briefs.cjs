@@ -12,7 +12,7 @@ function load(path){
   });
   return exports;
 }
-const {chineseLength}=load('lib/brief-size');
+const {chineseLength,englishWords}=load('lib/brief-size');
 const {makeBrief}=load('lib/server/news-brief');
 const {SUPABASE_URL:url,SUPABASE_SERVICE_KEY:key}=process.env;
 async function query(params,patch){
@@ -31,8 +31,8 @@ function reviewedPatch(previous,draft){
   const patch={};
   for(const field of fields){
     const old=previous[field]||'',next=draft[field];
-    if(field==='body_zh'?chineseLength(old)>=200:old.trim().split(/\s+/).length>=100)continue;
-    if(typeof next!=='string'||/[<>]/.test(next)||(field==='body_zh'?chineseLength(next)<200:next.trim().split(/\s+/).length<100))throw Error('Invalid draft');
+    if(field==='body_zh'?chineseLength(old)>=200:field==='body_en'?englishWords(old)>=200:old.trim().split(/\s+/).length>=100)continue;
+    if(typeof next!=='string'||/[<>]/.test(next)||(field==='body_zh'?chineseLength(next)<200:field==='body_en'?englishWords(next)<200:next.trim().split(/\s+/).length<100))throw Error('Invalid draft');
     patch[field]=next;
   }
   if(!Object.keys(patch).length)throw Error('Already complete');
@@ -43,7 +43,7 @@ async function run([action,arg,approved]){
     const offset=Number(arg||0);
     if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid offset');
     const rows=await query({offset,limit:100,order:'pub_date.asc,content_hash.asc'});
-    console.log(JSON.stringify({next:rows.length===100?offset+100:null,short:rows.filter(r=>chineseLength(r.body_zh||'')<200).map(r=>r.content_hash)}));
+    console.log(JSON.stringify({next:rows.length===100?offset+100:null,short:rows.filter(r=>chineseLength(r.body_zh||'')<200||englishWords(r.body_en||'')<200).map(r=>r.content_hash)}));
     return;
   }
   const id=action==='apply'?approved:arg;

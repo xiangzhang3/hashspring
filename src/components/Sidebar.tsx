@@ -4,7 +4,6 @@ import { MarketWidget } from './MarketWidget';
 import { MarketHeatmap } from './MarketHeatmap';
 import { MarketIndicators } from './MarketIndicators';
 import { EventCalendar } from './EventCalendar';
-import { LBankAd300x250, LBankAd300x250Alt } from './LBankAd';
 import FearGreedGauge from './FearGreedGauge';
 import DefiTVLWidget from './DefiTVLWidget';
 import CoinGeckoTrending from './CoinGeckoTrending';
@@ -14,8 +13,6 @@ import type { Locale } from '@/lib/i18n';
 export function Sidebar({ dict, locale = 'en' }: { dict: Dictionary; locale?: Locale }) {
   return (
     <aside className="flex flex-col gap-6">
-      {/* Ad 300x250 — LBank x Argentina #1 */}
-      <LBankAd300x250 label={dict.adLabel} locale={locale} />
 
       {/* Fear & Greed Index — 恐惧贪婪指数 */}
       <FearGreedGauge locale={locale} />
@@ -53,8 +50,6 @@ export function Sidebar({ dict, locale = 'en' }: { dict: Dictionary; locale?: Lo
         </div>
       </div>
 
-      {/* Ad 300x250 #2 — LBank x Argentina (alt promo) */}
-      <LBankAd300x250Alt label={dict.adLabel} locale={locale} />
     </aside>
   );
 }

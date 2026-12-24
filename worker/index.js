@@ -563,6 +563,11 @@ async function runCycle() {
     const publishedRouteMap = {};
 
     intakeRecords.forEach((record) => {
+      if(record.source_type==='rss'){
+        const english=(record.body_en||'').split('\n\nSource:')[0];
+        if((english.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)||[]).length<200 ||
+           ((record.body_zh||'').match(/[\u3400-\u9fff]/g)||[]).length<200)return;
+      }
       if (record.ai_route === 'analysis') {
         const articleTitle = record.lang === 'zh' ? (record.title_zh || record.raw_title) : (record.title_en || record.raw_title);
         const articleBody = record.lang === 'zh'

@@ -1,4 +1,4 @@
-import {briefSize,chineseLength} from '@/lib/brief-size';
+import {briefSize,chineseLength,englishWords} from '@/lib/brief-size';
 import {NextRequest,NextResponse} from 'next/server';
 import {createHash} from 'node:crypto';
 import {requestTranslation} from '@/lib/api/translation-provider';
@@ -43,12 +43,12 @@ export async function POST(req:NextRequest){
       if(!response.ok) return fail('生成失败，原稿已保留',502);
       const data=await response.json();
       const draft=validateCopy(JSON.parse(data.content[0].text),kind);
-      if(source && chineseLength(draft.content)<200)return fail('来源资料不足，请补充原文后重新生成');
+      if(source && (chineseLength(draft.content)<200||englishWords(draft.content_en)<200))return fail('来源资料不足，请补充原文后重新生成');
       return NextResponse.json(draft);
     }
     if(input.action!=='publish'||kind==='草稿'||input.reviewed!==true) return fail('需要明确审核后发布');
     const copy=validateCopy(input.copy,kind);
-    if(source && chineseLength(copy.content)<200)return fail('第三方稿件中文正文至少需要 200 字');
+    if(source && (chineseLength(copy.content)<200||englishWords(copy.content_en)<200))return fail('第三方稿件中文至少 200 字，英文至少 200 词');
     if(input.original){
       if(kind!=='分析'||typeof input.original.slug!=='string'||!input.original.slug) return fail('历史稿须按分析稿更新');
       const r=await fetch(base+'rpc/revise_analysis',{method:'POST',headers,body:JSON.stringify({

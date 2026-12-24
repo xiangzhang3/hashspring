@@ -1,3 +1,4 @@
+import {englishWords,chineseLength} from '@/lib/brief-size';
 import {recoveredFlash} from '@/lib/recovered';
 import {lookupArchive} from '@/lib/flash-lookup';
 import {generateSeoSlug} from '@/lib/seo';
@@ -1156,6 +1157,12 @@ export async function GET(request: NextRequest) {
       flashItems = flashItems.filter(item => item.category === categoryFilter);
     }
 
+    // Keep direct archive links available during outages, but never list
+    // unverified English/Chinese feed snippets as newly published articles.
+    if(!slugParam && (locale==='en'||locale==='zh')){
+      flashItems=flashItems.filter(item=>locale==='en'
+        ? englishWords(item.body||'')>=200 : chineseLength(item.body||'')>=200);
+    }
     // Apply pagination: offset + pageSize
     const totalBeforePaging = flashItems.length;
     flashItems = slugParam

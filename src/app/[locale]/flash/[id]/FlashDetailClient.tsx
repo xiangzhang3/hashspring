@@ -6,7 +6,6 @@ import type { Locale, Dictionary } from '@/lib/i18n';
 import type { FlashItem } from '@/components/FlashFeed';
 import { FlashFeed } from '@/components/FlashFeed';
 import { LogoBadge } from '@/components/Logo';
-import { LBankAd300x250 } from '@/components/LBankAd';
 import { MarketWidget } from '@/components/MarketWidget';
 import { MarketHeatmap } from '@/components/MarketHeatmap';
 import Link from 'next/link';
@@ -682,7 +681,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
                   {isEn ? 'Related Flash News' : '相关快讯'}
                 </h2>
               </div>
-              <FlashFeed items={related} locale={locale} adLabel={dict.adLabel} />
+              <FlashFeed items={related} locale={locale} />
             </div>
           )}
         </article>
@@ -690,7 +689,6 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
         {/* ═══ RIGHT SIDEBAR ═══ */}
         <aside className="flex flex-col gap-6">
           <div className="sticky top-20 flex flex-col gap-6">
-            <LBankAd300x250 label={dict.adLabel} locale={locale} />
             <MarketWidget dict={dict} />
             <MarketHeatmap locale={locale} />
             <DailyLinks locale={locale} />

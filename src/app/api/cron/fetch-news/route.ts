@@ -243,7 +243,20 @@ export async function GET(request: NextRequest) {
 
     console.log(`[CRON] ${newItems.length} new items (${recentItems.length - newItems.length} already exist)`);
 
-    const toPublish = newItems;
+    // Only verified rows enter the public archive or IndexNow. Rotate retry
+    // order each run while the source still supplies these stories.
+    const ready=new Map<string,NonNullable<Awaited<ReturnType<typeof makeBrief>>>>();
+    let tried=0;
+    const tickStart=Math.floor(startTime/900000)*5;
+    const queue=newItems.map((_,i)=>newItems[(tickStart+i)%newItems.length]);
+    for(let i=0;OPENAI_KEY && i<queue.length && Date.now()-startTime<75000;i+=3){
+      await Promise.allSettled(queue.slice(i,i+3).map(async item=>{
+        tried++;
+        const brief=await makeBrief(item,item.material);
+        if(brief)ready.set(contentHash(item.title,item.source),brief);
+      }));
+    }
+    const toPublish=newItems.filter(item=>ready.has(contentHash(item.title,item.source)));
     const translateBatches = async (titles: string[], lang: 'zh' | 'en') => {
       const out: Record<number,string> = {};
       for (let i=0; i<titles.length; i+=30) {
@@ -290,6 +303,7 @@ export async function GET(request: NextRequest) {
       }
 
       return {
+        ...ready.get(hash)!,
         content_hash: hash,
         title: item.title,
         title_en: cleanTitle(title_en),
@@ -369,7 +383,7 @@ export async function GET(request: NextRequest) {
     let enriched=0, attempted=0;
     if(OPENAI_KEY){
       const materials=new Map(recentItems.map(i=>[contentHash(i.title,i.source),i.material]));
-      const pool=saved.slice().sort((a,b)=>(materials.get(b.content_hash)?.length||0)-(materials.get(a.content_hash)?.length||0));
+      const pool:typeof records=[];
       // Reserve one slot for archive recovery. Rotate over missing originals,
       // including days when all six current slots would otherwise be full.
       const filter={source_type:'eq.rss',body_en:'is.null',body_zh:'is.null',link:'not.is.null'};
@@ -437,7 +451,7 @@ export async function GET(request: NextRequest) {
       workerLastSeen: latestPubDate,
       fetched: allItems.length,
       new: newItems.length,
-      published: writeSuccess, enriched, attempted, pendingRetry:attempted-enriched,
+      published: writeSuccess, tried, deferred:newItems.length-toPublish.length, enriched, attempted, pendingRetry:attempted-enriched,
       failed: writeFail,
       indexNow: indexNowStatus,
       elapsed: `${elapsed}ms`,

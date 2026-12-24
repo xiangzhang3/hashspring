@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import type { Locale } from '@/lib/i18n';
-import { LBankAdInFeed } from './LBankAd';
 
 export interface FlashItem {
   id: string;
@@ -76,11 +75,9 @@ function extractInternalLinks(title: string, locale: Locale): Array<{ text: stri
 export function FlashFeed({
   items,
   locale,
-  adLabel,
 }: {
   items: FlashItem[];
   locale: Locale;
-  adLabel: string;
 }) {
   const isZh = locale === 'zh';
 
@@ -252,10 +249,6 @@ export function FlashFeed({
               </Link>
             </div>
 
-            {/* In-Feed Ad */}
-            {i === 0 && adLabel && (
-              <LBankAdInFeed label={adLabel} locale={locale} />
-            )}
           </div>
         );
       })}
