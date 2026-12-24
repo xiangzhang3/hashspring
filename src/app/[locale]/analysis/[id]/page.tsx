@@ -1,3 +1,4 @@
+import { cache, Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -28,9 +29,11 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 type Article = ArticleRecord;
+const lookupArticle = cache(fetchArticleBySlug);
+const localizedDetail = cache(localizeArticleDetail);
 
 async function fetchRelatedArticles(currentId: number): Promise<Article[]> {
-  return fetchRelatedArticleRows(currentId, 8);
+  return fetchRelatedArticleRows(currentId, 4);
 }
 
 async function incrementViews(articleId: number) {
@@ -103,7 +106,7 @@ function authorInitial(author: string): string {
 
 export async function generateMetadata({ params }: { params: { locale: string; id: string } }) {
   const locale = params.locale as Locale;
-  const lookup = await fetchArticleBySlug(params.id);
+  const lookup = await lookupArticle(params.id);
 
   if (lookup.status === 'missing') {
     return {
@@ -124,7 +127,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   }
 
   const article = lookup.article;
-  const localizedArticle = await localizeArticleDetail(article, locale);
+  const localizedArticle = await localizedDetail(article, locale);
   const seoTitle = localizedArticle.title + ' | HashSpring';
   const rawDesc = cleanExcerpt(localizedArticle.excerpt || '') || localizedArticle.title;
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
@@ -181,7 +184,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const dict = await getDictionary(locale);
   const isEn = locale === 'en' || locale === 'fil';
 
-  const lookup = await fetchArticleBySlug(params.id);
+  const lookup = await lookupArticle(params.id);
   if (lookup.status === 'missing') notFound();
   if (lookup.status === 'unavailable') {
     noStore();
@@ -200,12 +203,10 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   }
   const article = lookup.article;
 
-  const localizedArticle = await localizeArticleDetail(article, locale);
+  const localizedArticle = await localizedDetail(article, locale);
   incrementViews(localizedArticle.id);
 
-  const related = await localizeArticleList(await fetchRelatedArticles(localizedArticle.id), locale);
-  const sidebarRelated = related.slice(0, 2);
-  const bottomRelated = related.slice(0, 4);
+  const related = fetchRelatedArticles(localizedArticle.id).then(rows => localizeArticleList(rows, locale)).catch(() => []);
   const isAiTranslated = Boolean((localizedArticle as Article & { isAiTranslated?: boolean }).isAiTranslated && isEn);
   const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
@@ -354,53 +355,67 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             </div>
           )}
 
-          {bottomRelated.length > 0 && (
-            <section className="mt-10">
-              <h2 className="border-b-2 border-slate-950 pb-2 text-xl font-extrabold">
-                {isEn ? 'Related analysis' : '相关分析'}
-              </h2>
-              <div className="mt-3 space-y-3">
-                {bottomRelated.map((relatedArticle) => (
-                  <Link
-                    key={relatedArticle.id}
-                    href={`/${locale}/analysis/${relatedArticle.slug}`}
-                    className="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 no-underline"
-                  >
-                    <span className="rounded-full bg-[#e8f1ff] px-2 py-0.5 text-xs text-[#2563eb]">
-                      {isEn ? 'Analysis' : '分析'}
-                    </span>
-                    <b className="mt-1.5 block text-slate-950">{relatedArticle.title}</b>
-                    <p className="mt-1 text-[13px] text-slate-500">{displayAuthorName(relatedArticle.author)}</p>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+          <Suspense fallback={null}><BottomRelated rows={related} locale={locale} /></Suspense>
         </article>
 
         <aside className="flex flex-col gap-4">
-          {sidebarRelated.length > 0 && (
-            <div className="rounded-xl border border-gray-200 bg-white p-4">
-              <h3 className="mb-2 text-base font-bold">{isEn ? 'Related analysis' : '相关分析'}</h3>
-              {sidebarRelated.map((relatedArticle) => (
-                <Link
-                  key={relatedArticle.id}
-                  href={`/${locale}/analysis/${relatedArticle.slug}`}
-                  className="block border-t border-slate-100 py-2.5 no-underline first:border-t-0 first:pt-0"
-                >
-                  <b className="block text-sm leading-[1.45] text-slate-950">{relatedArticle.title}</b>
-                  <small className="text-xs text-slate-400">
-                    {displayAuthorName(relatedArticle.author)} · {formatDate(relatedArticle.published_at, locale)}
-                  </small>
-                </Link>
-              ))}
-            </div>
-          )}
+          <Suspense fallback={null}><SidebarRelated rows={related} locale={locale} /></Suspense>
           <MarketWidget dict={dict} />
           <MarketHeatmap locale={locale} />
           <DailyLinks locale={locale} />
         </aside>
       </div>
     </div>
+  );
+}
+
+async function SidebarRelated({ rows, locale }: { rows: Promise<Article[]>; locale: Locale }) {
+  const sidebarRelated = (await rows).slice(0, 2);
+  if (!sidebarRelated.length) return null;
+  const isEn = locale !== 'zh';
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4">
+      <h3 className="mb-2 text-base font-bold">{isEn ? 'Related analysis' : '相关分析'}</h3>
+      {sidebarRelated.map((relatedArticle) => (
+        <Link
+          key={relatedArticle.id}
+          href={`/${locale}/analysis/${relatedArticle.slug}`}
+          className="block border-t border-slate-100 py-2.5 no-underline first:border-t-0 first:pt-0"
+        >
+          <b className="block text-sm leading-[1.45] text-slate-950">{relatedArticle.title}</b>
+          <small className="text-xs text-slate-400">
+            {displayAuthorName(relatedArticle.author)} · {formatDate(relatedArticle.published_at, locale)}
+          </small>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+async function BottomRelated({ rows, locale }: { rows: Promise<Article[]>; locale: Locale }) {
+  const bottomRelated = (await rows).slice(0, 4);
+  if (!bottomRelated.length) return null;
+  const isEn = locale !== 'zh';
+  return (
+    <section className="mt-10">
+      <h2 className="border-b-2 border-slate-950 pb-2 text-xl font-extrabold">
+        {isEn ? 'Related analysis' : '相关分析'}
+      </h2>
+      <div className="mt-3 space-y-3">
+        {bottomRelated.map((relatedArticle) => (
+          <Link
+            key={relatedArticle.id}
+            href={`/${locale}/analysis/${relatedArticle.slug}`}
+            className="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 no-underline"
+          >
+            <span className="rounded-full bg-[#e8f1ff] px-2 py-0.5 text-xs text-[#2563eb]">
+              {isEn ? 'Analysis' : '分析'}
+            </span>
+            <b className="mt-1.5 block text-slate-950">{relatedArticle.title}</b>
+            <p className="mt-1 text-[13px] text-slate-500">{displayAuthorName(relatedArticle.author)}</p>
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
