@@ -71,7 +71,8 @@ export async function supabaseSelect<T>(
             apikey: key,
             Authorization: `Bearer ${key}`,
           },
-          next: init?.revalidate != null ? { revalidate: init.revalidate } : undefined,
+          cache: init?.revalidate === 0 ? 'no-store' : undefined,
+          next: init?.revalidate ? { revalidate: init.revalidate } : undefined,
           signal: AbortSignal.timeout(timeoutMs),
         });
         lastStatus = res.status;

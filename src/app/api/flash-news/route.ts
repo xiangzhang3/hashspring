@@ -1170,6 +1170,7 @@ export async function GET(request: NextRequest) {
       return {
         id: contentHash(item.title, item.source),
         level: classifyLevel(item.title, item.forceLevel),
+        publishedAt: item.pubDate,
         time: relativeTime(item.pubDate, locale),
         title: item.title,
         description: desc || undefined,

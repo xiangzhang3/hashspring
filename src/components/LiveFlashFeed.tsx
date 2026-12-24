@@ -11,6 +11,7 @@ import FlashFeedSkeleton from '@/components/flash/FlashFeedSkeleton';
 import { LiveClock, RadarPulse } from '@/components/flash/FlashFeedStatusBar';
 import BreakingToast from '@/components/flash/BreakingToast';
 import FlashFeedAnimations from '@/components/flash/FlashFeedAnimations';
+import { isFreshToastItem } from '@/lib/flash-toast';
 
 interface LiveFlashFeedProps {
   initialItems: FlashItem[];
@@ -65,7 +66,7 @@ export default function LiveFlashFeed({
     if (isPaused) return;
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/flash-news?locale=${locale}&limit=${PAGE_SIZE}`);
+      const response = await fetch(`/api/flash-news?locale=${locale}&limit=${PAGE_SIZE}`, { cache: 'no-store' });
 
       if (!response.ok) {
         console.warn('Failed to refresh news:', response.status);
@@ -108,7 +109,8 @@ export default function LiveFlashFeed({
               playNotificationSound(hasBreaking ? 'red' : hasImportant ? 'orange' : 'blue');
             }
 
-            const breakingItem = actuallyNewItems.find((i) => i.level === 'red' || i.level === 'orange');
+            const initialIds = new Set(initialItems.map(item => item.id));
+            const breakingItem = actuallyNewItems.find((i) => (i.level === 'red' || i.level === 'orange') && !initialIds.has(i.id) && (!i.publishedAt || isFreshToastItem(i.publishedAt)));
             if (breakingItem) {
               const seenKey = 'hs_flash_toast_seen';
               const seen = new Set<string>(JSON.parse(localStorage.getItem(seenKey) || '[]'));
@@ -199,6 +201,12 @@ export default function LiveFlashFeed({
       refreshNews();
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const source = new EventSource('/api/flash-events');
+    source.onmessage = () => { refreshNews(); };
+    return () => source.close();
+  }, [refreshNews]);
 
   // Auto-refresh every 30 seconds + countdown
   useEffect(() => {

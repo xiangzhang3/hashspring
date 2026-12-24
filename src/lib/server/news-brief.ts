@@ -5,6 +5,7 @@ import {RSS_SOURCES,CHINESE_SOURCES} from '@/lib/api/content-sources';
 const domains=new Set([...RSS_SOURCES,...CHINESE_SOURCES].flatMap(s=>{
   try {return [new URL(s.url).hostname.replace(/^www\./,'')]} catch {return []}
 }));
+const blockedHosts=new Set<string>();
 
 export type FlashBodies={body_en:string; body_zh:string};
 export type PreparedFlash=FlashBodies & {reason?:string; usedFallback:boolean};
@@ -43,9 +44,14 @@ export function paragraphs(html:string) {
 async function readArticle(link:string) {
   try {
     const url=new URL(link);
-    if(url.protocol!=='https:'||url.username||url.password||url.port||!domains.has(url.hostname.replace(/^www\./,'')))return {text:'', reason:''};
+    const host=url.hostname.replace(/^www\./,'');
+    if(url.protocol!=='https:'||url.username||url.password||url.port||!domains.has(host))return {text:'', reason:''};
+    if(blockedHosts.has(host)) return {text:'', reason:`source host ${host} blocked earlier this run`};
     const response=await fetch(url,{redirect:'error',cache:'no-store',headers:{'User-Agent':'HashSpringBot/1.0 (+https://www.hashspring.com)'},signal:AbortSignal.timeout(6000)});
-    if(response.status===429) return {text:'', reason:'source page returned 429'};
+    if(response.status===429 || response.status===403) {
+      blockedHosts.add(host);
+      return {text:'', reason:`source page returned ${response.status}`};
+    }
     if(!response.ok||!response.headers.get('content-type')?.includes('text/html')||!response.body)return {text:'', reason:`source page status ${response.status}`};
     const reader=response.body.getReader(), decoder=new TextDecoder();
     let html='';
@@ -125,11 +131,13 @@ export async function prepareFlash(item:{title:string;link:string;description:st
   const fallback=fallbackBodies(source, item.title, translatedZh, translatedEn);
 
   if(measure.units<FLASH_MIN){
+    if(!bodiesMeetLengthRule(source, fallback)) return {body_en:'', body_zh:'', usedFallback:true, reason:'short source bodies incomplete'};
     return {...fallback, usedFallback:true, reason:reasons.concat('short source kept at actual length').join('; ')};
   }
 
   if(!process.env.OPENAI_API_KEY){
-    return {...fallback, usedFallback:true, reason:reasons.concat('translation key missing; published source text').join('; ')};
+    if(bodiesMeetLengthRule(source, fallback)) return {...fallback, usedFallback:true, reason:reasons.concat('translation key missing; published source text').join('; ')};
+    return {body_en:'', body_zh:'', usedFallback:true, reason:reasons.concat('translation key missing and length rule not met').join('; ')};
   }
 
   try{
@@ -151,11 +159,12 @@ export async function prepareFlash(item:{title:string;link:string;description:st
     reasons.push(error instanceof Error?error.message:'brief generation failed');
   }
 
-  if(bodyMeetsLengthRule(source, fallback.body_en, 'en') && (hasChinese(fallback.body_zh) || bodyMeetsLengthRule(source, fallback.body_zh, 'zh') || measure.units<FLASH_MIN)){
+  if(bodiesMeetLengthRule(source, fallback)){
     return {...fallback, usedFallback:true, reason:reasons.concat('published source text after brief failure').join('; ')};
   }
-  if(fallback.body_en && fallback.body_zh){
-    return {...fallback, usedFallback:true, reason:reasons.concat('published available source text').join('; ')};
-  }
-  return {body_en:'', body_zh:'', usedFallback:true, reason:reasons.concat('unable to prepare flash bodies').join('; ')};
+  return {body_en:'', body_zh:'', usedFallback:true, reason:reasons.concat('length rule not met; left unpublished').join('; ')};
+}
+
+export function bodiesMeetLengthRule(source:string, bodies:FlashBodies){
+  return bodyMeetsLengthRule(source, bodies.body_en, 'en') && bodyMeetsLengthRule(source, bodies.body_zh, 'zh');
 }
