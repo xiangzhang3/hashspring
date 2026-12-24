@@ -1,5 +1,5 @@
 import {DailyLinks} from '@/components/DailyLinks';
-import type { Metadata } from 'next';
+import { sectionMetadata } from '@/lib/sections';
 import Link from 'next/link';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
@@ -163,46 +163,8 @@ async function fetchHomepageFlash(locale: Locale, limit = 8): Promise<FlashItem[
   return items;
 }
 
-export async function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {
-  const locale = params.locale as Locale;
-  const isEn = locale === 'en';
-  const isZh = locale === 'zh';
-
-  const title = isEn ? 'Crypto News, Bitcoin Markets and Analysis | HashSpring'
-    : isZh ? '加密貨幣快訊、比特幣行情與市場分析 | HashSpring' : 'Balita at Pagsusuri sa Crypto at Bitcoin | HashSpring';
-  const description = isEn ? 'Follow Bitcoin and Ethereum markets, crypto news, on-chain activity and research from HashSpring.'
-    : isZh ? '追蹤比特幣、以太坊行情與鏈上動態，閱讀全球加密貨幣快訊及市場研究。' : 'Subaybayan ang Bitcoin at Ethereum, mga balita sa crypto at pagsusuri ng merkado.';
-
-  return {
-    title,
-    description,
-    alternates: {
-      canonical: `https://www.hashspring.com/${locale}`,
-      languages: { en: '/en', zh: '/zh', fil: '/fil', 'x-default': '/en' } as Record<string, string> as Record<string, string>,
-    },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      url: `https://www.hashspring.com/${locale}`,
-      siteName: 'HashSpring',
-      images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: 'HashSpring' }],
-    },
-    twitter: {
-      card: 'summary_large_image',
-      site: '@hashspring',
-      title,
-      description,
-      images: ['https://www.hashspring.com/og-image.png'],
-    },
-    robots: {
-      index: true,
-      follow: true,
-      'max-snippet': -1,
-      'max-image-preview': 'large' as const,
-      'max-video-preview': -1,
-    },
-  };
+export function generateMetadata({ params }: { params: { locale: string } }) {
+  return sectionMetadata(params.locale as Locale, '');
 }
 
 export default async function HomePage({ params }: { params: { locale: string } }) {
