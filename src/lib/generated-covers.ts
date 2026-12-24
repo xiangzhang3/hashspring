@@ -23,6 +23,28 @@ export function generatedCoverPath(slug: string, options?: { hero?: boolean; dar
   return `/api/covers?${params.toString()}`;
 }
 
+function decodeCoverTitle(text: string): string {
+  const decodePoint = (raw: string, radix: number, fallback: string) => {
+    const code = Number.parseInt(raw, radix);
+    if (!Number.isFinite(code)) return fallback;
+    try {
+      return String.fromCodePoint(code);
+    } catch {
+      return fallback;
+    }
+  };
+
+  return (text || '')
+    .replace(/&#x([0-9a-f]+);/gi, (match, hex: string) => decodePoint(hex, 16, match))
+    .replace(/&#(\d+);/g, (match, dec: string) => decodePoint(dec, 10, match))
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
 function escapeXml(text: string): string {
   return (text || '')
     .replace(/&/g, '&amp;')
@@ -83,14 +105,15 @@ function titleBlock(
 
 function brownGoldCover(title: string, slug: string, hero = false): string {
   const isAtlas = slug === ATLAS_BITCOIN_SLUG;
-  const headline = isAtlas ? '47,000' : wrapTitle(title, 12, 2)[0];
-  const subtitle = isAtlas ? '市场重新定价的是降温预期' : wrapTitle(title, 16, 2).slice(isAtlas ? 0 : 1).join('') || title;
+  const titleLines = wrapTitle(title, 16, 3);
+  const headline = isAtlas ? '47,000' : titleLines[0] || title;
+  const subtitleLines = isAtlas ? ['市场重新定价的是降温预期'] : titleLines.slice(1);
   const kicker = isAtlas ? 'BTC · USD' : 'HASHSPRING ANALYSIS';
   const copy = hero
     ? ''
     : `<text x="64" y="230" fill="#f6f1e7" font-family="Inter, Noto Sans CJK SC, sans-serif" font-size="${isAtlas ? 92 : 52}" font-weight="800">${escapeXml(headline)}</text>
   <text x="68" y="282" fill="#c4a15a" font-family="Inter, sans-serif" font-size="26" font-weight="700">${escapeXml(kicker)}</text>
-  ${titleBlock(wrapTitle(isAtlas ? subtitle : title, 16, 2), 64, isAtlas ? 370 : 360, '#f6f1e7', 34, 46)}
+  ${subtitleLines.length ? titleBlock(subtitleLines, 64, isAtlas ? 370 : 360, '#f6f1e7', 34, 46) : ''}
   <text x="64" y="500" fill="#b7aa90" font-family="Inter, sans-serif" font-size="20">Illustration, not a market series</text>
   <text x="64" y="620" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">HASHSPRING · 装饰示意，非真实行情</text>`;
 
@@ -254,7 +277,7 @@ export function renderGeneratedCoverSvg(options: {
   dark?: boolean;
 }): { style: CoverStyle; svg: string } {
   const style = coverStyleForArticle(options.id, options.slug);
-  const title = options.title || 'HashSpring Analysis';
+  const title = decodeCoverTitle(options.title || 'HashSpring Analysis') || 'HashSpring Analysis';
   if (options.dark) {
     return { style, svg: darkHeroArt(options.slug, title) };
   }
