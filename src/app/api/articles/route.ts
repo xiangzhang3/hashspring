@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { withPublicArticleDisplay } from '@/lib/authors';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     const total = parseInt(res.headers.get('content-range')?.split('/')[1] || '0');
 
     return NextResponse.json({
-      articles,
+      articles: Array.isArray(articles) ? articles.map((article: { author?: string; excerpt?: string }) => withPublicArticleDisplay(article)) : articles,
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
   } catch (err: any) {

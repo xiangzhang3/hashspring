@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { authorPath, normalizeAuthorName } from '@/lib/authors';
+import { authorPath, displayAuthorName, normalizeAuthorName } from '@/lib/authors';
 import { fetchAuthorDirectory } from '@/lib/server/authors';
 
 export async function AuthorLink({
@@ -14,14 +14,19 @@ export async function AuthorLink({
   fallback: string;
   className?: string;
 }) {
-  const name = normalizeAuthorName(author);
+  const stored = normalizeAuthorName(author);
+  const name = displayAuthorName(stored);
   const label = name || fallback;
   let href = name ? authorPath(locale, name) : '';
 
   if (name) {
     const directory = await fetchAuthorDirectory();
     const profile = directory.authors.find(
-      (item) => item.name === name || item.name.toLowerCase() === name.toLowerCase() || item.queryNames.includes(name),
+      (item) =>
+        item.name === name ||
+        item.name.toLowerCase() === name.toLowerCase() ||
+        item.queryNames.includes(stored) ||
+        item.queryNames.includes(name),
     );
     if (profile) href = `/${locale}/author/${encodeURIComponent(profile.slug)}`;
   }

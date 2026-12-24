@@ -21,6 +21,7 @@ import { fetchAnalysisList } from '@/lib/server/articles';
 import { fetchFlashList } from '@/lib/server/flash-content';
 import { supabaseSelect } from '@/lib/server/supabase';
 import { SITE_URL, flashDetailUrl, generateSeoSlug } from '@/lib/seo';
+import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 
 export const revalidate = 120;
 
@@ -147,7 +148,7 @@ export async function GET(
 
     feedItems.push({
       title: itemTitle || 'Untitled',
-      description: (itemDesc || '').slice(0, 500),
+      description: stripContributorPrefixFromText(itemDesc || '').slice(0, 500),
       link: articleUrl,
       guid: articleUrl,
       pubDate: row.published_at || '',
@@ -155,7 +156,7 @@ export async function GET(
       source: row.source === 'tuoniaox'
         ? (isEn ? 'Tuoniaox Archive' : isFil ? 'Tuoniaox Archive' : '鸵鸟区块链存档')
         : 'HashSpring',
-      author: row.author || 'HashSpring Desk',
+      author: displayAuthorName(row.author) || 'HashSpring Desk',
       itemType: 'article',
     });
   }

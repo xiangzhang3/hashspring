@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import { generatedCoverPath } from '@/lib/generated-covers';
+import { displayAuthorName } from '@/lib/authors';
 
 export interface HomepageLeadArticle {
   id: number;
@@ -59,7 +60,7 @@ export function HomepageAnalysisLead({
             </h2>
           </Link>
           <div className="mt-3 text-[13px] font-semibold text-[#e7dcc8]">
-            {active.author || (isZh ? 'HashSpring 编辑部' : 'HashSpring Desk')}
+            {displayAuthorName(active.author) || (isZh ? 'HashSpring 编辑部' : 'HashSpring Desk')}
           </div>
           {active.excerpt ? (
             <p className="mt-2 max-w-[520px] text-sm leading-[1.65] text-[#d6cbb8] line-clamp-3">

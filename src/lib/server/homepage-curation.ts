@@ -1,4 +1,5 @@
 import type { Locale } from '@/lib/i18n';
+import { withPublicArticleDisplay } from '@/lib/authors';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -63,7 +64,7 @@ async function fetchArticlesBySlugs(slugs: string[]): Promise<HomepageCurationIt
   const rows: HomepageCurationItem[] = await res.json();
   const order = new Map(slugs.map((slug, idx) => [slug, idx]));
   rows.sort((a, b) => (order.get(a.slug) ?? 999) - (order.get(b.slug) ?? 999));
-  return rows;
+  return rows.map((row) => withPublicArticleDisplay(row));
 }
 
 async function fetchLatestAnalysis(limit = 5): Promise<HomepageCurationItem[]> {
@@ -88,7 +89,8 @@ async function fetchLatestAnalysis(limit = 5): Promise<HomepageCurationItem[]> {
   });
 
   if (!res.ok) return [];
-  return await res.json();
+  const rows: HomepageCurationItem[] = await res.json();
+  return rows.map((row) => withPublicArticleDisplay(row));
 }
 
 async function fetchHomepageCurationSlots(locale: Locale, slotCount: number): Promise<HomepageCurationSlotRow[]> {

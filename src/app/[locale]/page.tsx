@@ -14,6 +14,7 @@ const CoinGeckoTrending = dynamic(() => import('@/components/CoinGeckoTrending')
 import type { FlashItem } from '@/components/FlashFeed';
 import { localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList } from '@/lib/server/articles';
+import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 import { fetchFlashList } from '@/lib/server/flash-content';
 
 export const revalidate = 30;
@@ -38,7 +39,7 @@ interface Article {
 
 function cleanExcerpt(text: string): string {
   if (!text) return '';
-  return text
+  return stripContributorPrefixFromText(text)
     .replace(/^来源[：:]\s*\S+[（(][^)）]*[)）]\s*/g, '')
     .replace(/^作者[：:]\s*\S+\s*/g, '')
     .replace(/^编者按[：:]\s*/g, '')
@@ -125,7 +126,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
     slug: article.slug,
     title: article.title,
     excerpt: cleanExcerpt(article.excerpt || ''),
-    author: article.author,
+    author: displayAuthorName(article.author),
   }));
   const stacked = articles.slice(1, 5);
   const breaking = flashItems.filter((item) => item.level === 'red').slice(0, 3);
@@ -156,7 +157,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
                   className="flex flex-1 flex-col justify-center border-t border-[#e8eaed] py-3 no-underline first:border-t-0 first:pt-0"
                 >
                   <h3 className="text-[17px] font-bold leading-[1.4] text-slate-950">{article.title}</h3>
-                  <span className="mt-1.5 text-xs font-semibold text-gray-500">{article.author}</span>
+                  <span className="mt-1.5 text-xs font-semibold text-gray-500">{displayAuthorName(article.author)}</span>
                   {article.excerpt ? (
                     <p className="mt-1.5 line-clamp-2 text-[13px] leading-[1.55] text-gray-500">
                       {cleanExcerpt(article.excerpt)}

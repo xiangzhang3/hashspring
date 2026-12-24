@@ -1,3 +1,4 @@
+import { withPublicArticleDisplay } from '@/lib/authors';
 import { supabaseSelect } from '@/lib/server/supabase';
 
 export interface ArticleRecord {
@@ -49,7 +50,7 @@ export async function fetchArticleBySlug(rawSlug: string): Promise<ArticleLookup
   const result = await supabaseSelect<ArticleRecord[]>(query, { revalidate: 300 });
   if (!result.ok) return { status: 'unavailable' };
   const article = Array.isArray(result.data) ? result.data[0] : null;
-  if (article) return { status: 'ok', article };
+  if (article) return { status: 'ok', article: withPublicArticleDisplay(article) };
 
   // Some historical URLs used a numeric id instead of the slug.
   if (/^\d+$/.test(slug)) {
@@ -59,7 +60,7 @@ export async function fetchArticleBySlug(rawSlug: string): Promise<ArticleLookup
     );
     if (!byId.ok) return { status: 'unavailable' };
     const found = Array.isArray(byId.data) ? byId.data[0] : null;
-    return found ? { status: 'ok', article: found } : { status: 'missing' };
+    return found ? { status: 'ok', article: withPublicArticleDisplay(found) } : { status: 'missing' };
   }
 
   return { status: 'missing' };
@@ -71,7 +72,8 @@ export async function fetchAnalysisList(limit = 30, offset = 0): Promise<{ artic
     { revalidate: 120 },
   );
   if (!result.ok) return { articles: [], unavailable: true };
-  return { articles: Array.isArray(result.data) ? result.data : [], unavailable: false };
+  const articles = Array.isArray(result.data) ? result.data.map((article) => withPublicArticleDisplay(article)) : [];
+  return { articles, unavailable: false };
 }
 
 export async function fetchRelatedArticles(currentId: number, limit = 5): Promise<ArticleRecord[]> {
@@ -80,7 +82,7 @@ export async function fetchRelatedArticles(currentId: number, limit = 5): Promis
     { revalidate: 300 },
   );
   if (!result.ok || !Array.isArray(result.data)) return [];
-  return result.data;
+  return result.data.map((article) => withPublicArticleDisplay(article));
 }
 
 const ARTICLE_SITEMAP_TTL_MS = 60 * 60 * 1000;
