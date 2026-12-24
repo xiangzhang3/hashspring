@@ -120,22 +120,20 @@ export default async function HomePage({ params }: { params: { locale: string } 
   }
 
   const articles = await localizeArticleList(rawArticles, locale);
-  const leadArticle = articles[0]
-    ? {
-        id: articles[0].id,
-        slug: articles[0].slug,
-        title: articles[0].title,
-        excerpt: cleanExcerpt(articles[0].excerpt || ''),
-        author: articles[0].author,
-      }
-    : null;
+  const leadItems = articles.slice(0, 5).map((article) => ({
+    id: article.id,
+    slug: article.slug,
+    title: article.title,
+    excerpt: cleanExcerpt(article.excerpt || ''),
+    author: article.author,
+  }));
   const stacked = articles.slice(1, 5);
   const breaking = flashItems.filter((item) => item.level === 'red').slice(0, 3);
   const important = flashItems.filter((item) => item.level === 'orange').slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-white">
-      <div className="mx-auto max-w-[1200px] px-4 py-5 md:px-0 md:py-6">
+    <div className="min-h-screen bg-[#f3f4f6]">
+      <div className="mx-auto max-w-[1200px] bg-white px-4 py-5 md:px-6 md:py-6">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -147,9 +145,9 @@ export default async function HomePage({ params }: { params: { locale: string } 
           }) }}
         />
 
-        {leadArticle && (
+        {leadItems.length > 0 && (
           <section className="grid items-stretch gap-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
-            <HomepageAnalysisLead article={leadArticle} locale={locale} />
+            <HomepageAnalysisLead items={leadItems} locale={locale} />
             <aside className="flex h-full flex-col">
               {stacked.map((article) => (
                 <Link
