@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="680" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
+  <title id="title">Bitcoin price levels named in the article</title>
+  <desc id="desc">Three Bitcoin prices stated in the HashSpring article: 46,800 on December 23, the 47,000 headline level, and 48,188 at 18:24 Beijing time on December 24.</desc>
+  <rect width="1200" height="680" rx="28" fill="#f8fafc"/>
+  <rect x="1" y="1" width="1198" height="678" rx="27" fill="none" stroke="#e2e8f0"/>
+  <text x="56" y="64" fill="#0f172a" font-family="Noto Sans TC, Inter, sans-serif" font-size="30" font-weight="800">文中给出的比特币价位</text>
+  <text x="56" y="100" fill="#64748b" font-family="Inter, Noto Sans TC, sans-serif" font-size="18">Only the three BTC levels named in this article. Not a full price series.</text>
+
+  <!-- zoomed axis 46,000–49,000 so the stated gaps remain visible -->
+  <g stroke="#e2e8f0" stroke-width="1">
+    <line x1="120" y1="160" x2="1120" y2="160"/>
+    <line x1="120" y1="250" x2="1120" y2="250"/>
+    <line x1="120" y1="340" x2="1120" y2="340"/>
+    <line x1="120" y1="430" x2="1120" y2="430"/>
+    <line x1="120" y1="520" x2="1120" y2="520"/>
+  </g>
+  <g fill="#94a3b8" font-family="Inter, sans-serif" font-size="16" text-anchor="end">
+    <text x="108" y="166">49,000</text>
+    <text x="108" y="256">48,250</text>
+    <text x="108" y="346">47,500</text>
+    <text x="108" y="436">46,750</text>
+    <text x="108" y="526">46,000</text>
+  </g>
+
+  <!-- y = 520 - (price-46000)/3000*360 -->
+  <!-- 46800 -> 424; 47000 -> 400; 48188 -> 257.44 -->
+  <line x1="280" y1="424" x2="280" y2="520" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="600" y1="400" x2="600" y2="520" stroke="#cbd5e1" stroke-width="2"/>
+  <line x1="920" y1="257" x2="920" y2="520" stroke="#cbd5e1" stroke-width="2"/>
+
+  <circle cx="280" cy="424" r="14" fill="#ef4444"/>
+  <circle cx="600" cy="400" r="14" fill="#f59e0b"/>
+  <circle cx="920" cy="257" r="14" fill="#0066FF"/>
+
+  <text x="280" y="392" text-anchor="middle" fill="#0f172a" font-family="Inter, sans-serif" font-size="28" font-weight="800">46,800</text>
+  <text x="600" y="368" text-anchor="middle" fill="#0f172a" font-family="Inter, sans-serif" font-size="28" font-weight="800">47,000</text>
+  <text x="920" y="225" text-anchor="middle" fill="#0f172a" font-family="Inter, sans-serif" font-size="28" font-weight="800">48,188</text>
+
+  <text x="280" y="556" text-anchor="middle" fill="#334155" font-family="Noto Sans TC, Inter, sans-serif" font-size="18" font-weight="700">12/23 盘中触及</text>
+  <text x="600" y="556" text-anchor="middle" fill="#334155" font-family="Noto Sans TC, Inter, sans-serif" font-size="18" font-weight="700">标题价位</text>
+  <text x="920" y="556" text-anchor="middle" fill="#334155" font-family="Noto Sans TC, Inter, sans-serif" font-size="18" font-weight="700">12/24 18:24 站内报价</text>
+
+  <text x="56" y="628" fill="#64748b" font-family="Noto Sans TC, Inter, sans-serif" font-size="16">纵轴从 46,000 到 49,000，只对照本文写出的三个价位。以太坊同日站内报价 1,566.44 美元，24 小时 +3.21%。</text>
+</svg>
