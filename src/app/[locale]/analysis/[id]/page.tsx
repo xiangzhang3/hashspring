@@ -10,6 +10,7 @@ import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, ty
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { analysisDetailUrl, authorUrl } from '@/lib/seo';
+import { absoluteCoverUrl, prepareArticleBodyHtml, resolveCoverImage } from '@/lib/article-media';
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -120,7 +121,10 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const rawDesc = localizedArticle.excerpt || localizedArticle.title;
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
   const canonicalUrl = analysisDetailUrl(locale,article.slug);
-  const ogImage = article.cover_image || `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`;
+  const ogImage = absoluteCoverUrl(
+    resolveCoverImage(article.slug, article.cover_image),
+    `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`,
+  );
 
   return {
     title: seoTitle,
@@ -196,6 +200,17 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
   const readTime = getReadTime(localizedArticle);
+  const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image);
+  const bodyHtml = prepareArticleBodyHtml({
+    slug: localizedArticle.slug,
+    locale,
+    author: localizedArticle.author,
+    excerpt: deck,
+    contentHtml: localizedArticle.content_html ? sanitizeContentHtml(localizedArticle.content_html) : '',
+    content: localizedArticle.content,
+    translatedContent,
+    isAiTranslated,
+  });
 
   return (
     <>
@@ -230,8 +245,8 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             inLanguage: locale === 'zh' ? 'zh-Hant' : locale === 'fil' ? 'fil' : 'en',
             articleSection: 'Crypto Analysis',
             wordCount: localizedArticle.char_count || undefined,
-            image: localizedArticle.cover_image
-              ? { '@type': 'ImageObject', url: localizedArticle.cover_image, width: 1200, height: 630 }
+            image: coverImage
+              ? { '@type': 'ImageObject', url: absoluteCoverUrl(coverImage, coverImage), width: 1200, height: 630 }
               : { '@type': 'ImageObject', url: 'https://www.hashspring.com/default-cover.svg', width: 1200, height: 630 },
             keywords: (localizedArticle.tags || []).join(', '),
             isAccessibleForFree: true,
@@ -261,7 +276,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
               </span>
             </div>
 
-            <h1 className="max-w-4xl text-[2.2rem] font-semibold leading-[1.02] tracking-tight text-[var(--text-primary)] md:text-[3.6rem]">
+            <h1 className="max-w-4xl text-[2.2rem] font-semibold leading-[1.18] tracking-tight text-[var(--text-primary)] md:text-[3.4rem]">
               {localizedArticle.title}
             </h1>
 
@@ -296,9 +311,13 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             </div>
           </header>
 
-          {localizedArticle.cover_image ? (
-            <div className="relative mt-8 aspect-[16/9] overflow-hidden rounded-[28px] border border-[var(--border-color)]">
-              <Image src={localizedArticle.cover_image} alt={localizedArticle.title} fill className="object-cover" priority />
+          {coverImage ? (
+            <div className="relative mt-8 aspect-[16/10] overflow-hidden rounded-[28px] border border-[var(--border-color)] bg-[#07111f]">
+              {coverImage.startsWith('/') ? (
+                <img src={coverImage} alt={localizedArticle.title} className="h-full w-full object-cover" />
+              ) : (
+                <Image src={coverImage} alt={localizedArticle.title} fill className="object-cover" priority />
+              )}
             </div>
           ) : null}
 
@@ -311,30 +330,10 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           )}
 
           <div className="mt-10">
-            {isAiTranslated ? (
-              <div className="prose prose-lg max-w-none text-[var(--text-secondary)] dark:prose-invert prose-headings:text-[var(--text-primary)] prose-p:leading-8 prose-a:text-blue-500 prose-img:rounded-2xl">
-                {translatedContent
-                  .split('\n')
-                  .filter(Boolean)
-                  .map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
-              </div>
-            ) : localizedArticle.content_html ? (
-              <div
-                className="prose prose-lg max-w-none text-[var(--text-secondary)] dark:prose-invert prose-headings:text-[var(--text-primary)] prose-headings:tracking-tight prose-p:leading-8 prose-a:text-blue-500 prose-img:rounded-2xl prose-blockquote:border-blue-500 prose-blockquote:text-[var(--text-primary)]"
-                dangerouslySetInnerHTML={{ __html: sanitizeContentHtml(localizedArticle.content_html) }}
-              />
-            ) : (
-              <div className="prose prose-lg max-w-none text-[var(--text-secondary)] dark:prose-invert prose-p:leading-8">
-                {(localizedArticle.content || '')
-                  .split('\n')
-                  .filter(Boolean)
-                  .map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
-              </div>
-            )}
+            <div
+              className="article-body max-w-none text-[var(--text-secondary)]"
+              dangerouslySetInnerHTML={{ __html: bodyHtml }}
+            />
           </div>
 
           {localizedArticle.tags && localizedArticle.tags.length > 0 && (

@@ -17,6 +17,7 @@ import { getHomepageCuration } from '@/lib/server/homepage-curation';
 import { localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList } from '@/lib/server/articles';
 import { fetchFlashList } from '@/lib/server/flash-content';
+import { resolveCoverImage } from '@/lib/article-media';
 
 export const revalidate = 120;
 
@@ -225,7 +226,11 @@ export default async function HomePage({ params }: { params: { locale: string } 
     console.error('[HomePage] Data fetch failed:', err);
   }
 
-  const articles = await localizeArticleList(rawArticles, locale);
+  const articles = (await localizeArticleList(rawArticles, locale)).map((article) => ({
+    ...article,
+    cover_image: resolveCoverImage(article.slug, article.cover_image),
+  }));
+  const leadCover = articles[0]?.cover_image || '';
   const breaking = flashItems.filter((item) => item.level === 'red').slice(0, 3);
   const important = flashItems.filter((item) => item.level === 'orange').slice(0, 5);
 
@@ -264,11 +269,33 @@ export default async function HomePage({ params }: { params: { locale: string } 
         {articles.length > 0 && <section className="mb-7 border-t-4 border-blue-600 bg-white p-5 dark:bg-slate-900 md:p-8">
           <Link className="text-sm font-bold uppercase tracking-widest text-blue-600" href={`/${locale}/analysis`}>{isZh ? '最新分析' : 'Latest analysis'} →</Link>
           <div className="mt-4 grid gap-6 lg:grid-cols-3">
-          {articles.slice(0,3).map((a,i) => <Link key={a.slug} className={i===0 ? 'group lg:col-span-2 lg:row-span-2' : 'group border-t pt-3'} href={`/${locale}/analysis/${a.slug}`}>
-            <h2 className={'font-black tracking-tight group-hover:text-blue-600 '+(i===0?'text-3xl md:text-[42px] md:leading-[1.12]':'text-xl leading-snug')}>{a.title}</h2>
-            {!i && <p className="mt-4 line-clamp-3 text-lg leading-7 text-slate-600 dark:text-slate-300">{a.excerpt}</p>}
-            <time className="mt-3 block text-xs text-slate-500">{relativeTime(a.published_at,locale)}</time>
-          </Link>)}</div>
+          {articles.slice(0,3).map((a,i) => {
+            if (i === 0) {
+              return (
+                <Link key={a.slug} className="group lg:col-span-2 lg:row-span-2" href={`/${locale}/analysis/${a.slug}`}>
+                  <div className={leadCover ? 'grid items-center gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(220px,0.85fr)]' : ''}>
+                    <div>
+                      <h2 className="text-3xl font-black tracking-tight group-hover:text-blue-600 md:text-[42px] md:leading-[1.12]">{a.title}</h2>
+                      <p className="mt-4 line-clamp-3 text-lg leading-7 text-slate-600 dark:text-slate-300">{a.excerpt}</p>
+                      <time className="mt-3 block text-xs text-slate-500">{relativeTime(a.published_at,locale)}</time>
+                    </div>
+                    {leadCover ? (
+                      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 dark:border-slate-700">
+                        <img src={leadCover} alt={a.title} className="aspect-[16/10] h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
+                      </div>
+                    ) : null}
+                  </div>
+                </Link>
+              );
+            }
+
+            return (
+              <Link key={a.slug} className="group border-t pt-3" href={`/${locale}/analysis/${a.slug}`}>
+                <h2 className="text-xl font-black leading-snug tracking-tight group-hover:text-blue-600">{a.title}</h2>
+                <time className="mt-3 block text-xs text-slate-500">{relativeTime(a.published_at,locale)}</time>
+              </Link>
+            );
+          })}</div>
         </section>}
 
         {breaking.length > 0 && (
