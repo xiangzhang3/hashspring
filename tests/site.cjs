@@ -10,7 +10,9 @@ const db=http.createServer((req,res)=>{
  }
  const flash=req.url.startsWith('/rest/v1/flash_news');
  if(req.method==='HEAD')res.setHeader('content-range','0-0/'+(flash?12064:4784));
- res.end(JSON.stringify(flash?[row]:[]));
+ const q=new URL(req.url,'http://localhost').searchParams;
+ const matches=q.has('or') || q.get('content_hash')==='eq.'+row.content_hash || !q.has('content_hash');
+ res.end(JSON.stringify(flash&&matches?[row]:[]));
 });
 const host='http://127.0.0.1:34721';
 const slugs=['coldcard-exploit-sparks-bitcoin-flight-bullish-crypto-consol-coldcard',row.content_hash,'anthropic-has-a-new-top-ranked-claude-so-why-did-i-7023ffbc','chainflip-users-face-frozen-withdrawals-after-486--5c48d6f5','crypto-fear-and-greed-index-16-days-of-panic-but-i-6c14e364'];

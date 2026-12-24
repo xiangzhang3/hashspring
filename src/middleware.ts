@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { extractShortHash } from '@/lib/seo';
 import { probeAnalysisStore } from '@/lib/server/articles';
 import { supabaseSelect } from '@/lib/server/supabase';
 import { unavailableResponse } from '@/lib/server/unavailable';
@@ -14,25 +13,6 @@ const KNOWN_TEXT_FILES = new Set([
   'llms.txt',
   'hashspring2026indexnow.txt',
 ]);
-
-async function flashExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
-  const decoded = decodeURIComponent(id);
-  const shortHash = extractShortHash(decoded);
-  const queries = [
-    `flash_news?select=content_hash&content_hash=eq.${encodeURIComponent(decoded)}&limit=1`,
-    `flash_news?select=content_hash&content_hash=like.*${encodeURIComponent(shortHash)}&limit=1`,
-  ];
-  let sawUnavailable = false;
-  for (const query of queries) {
-    const result = await supabaseSelect<Array<{ content_hash: string }>>(query, { timeoutMs: 4000 });
-    if (!result.ok) {
-      sawUnavailable = true;
-      continue;
-    }
-    if (Array.isArray(result.data) && result.data.length > 0) return 'yes';
-  }
-  return sawUnavailable ? 'unknown' : 'no';
-}
 
 async function analysisExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
   const slug = decodeURIComponent(id);
@@ -104,7 +84,9 @@ export async function middleware(request: NextRequest) {
     const locale = detailMatch[1];
     const kind = detailMatch[2];
     const id = detailMatch[3];
-    const exists = kind === 'flash' ? await flashExists(id) : await analysisExists(id);
+    // The flash page resolves archived aliases and source summaries before deciding 404.
+    if (kind === 'flash') return NextResponse.next();
+    const exists = await analysisExists(id);
     if (exists === 'no') {
       return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
     }
