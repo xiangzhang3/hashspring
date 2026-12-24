@@ -115,10 +115,10 @@ export async function generateMetadata({ params }: { params: { locale: string; i
 
   const localizedArticle = await localizeArticleDetail(article, locale);
 
-  const seoTitle = `${localizedArticle.title} — Expert Crypto Analysis | HashSpring`;
+  const seoTitle = localizedArticle.title + ' | HashSpring';
   const rawDesc = localizedArticle.excerpt || localizedArticle.title;
-  const seoDesc = rawDesc.length > 120 ? rawDesc.slice(0, 155) + '...' : `${rawDesc} — In-depth research and analysis from HashSpring.`;
-  const canonicalUrl = `https://www.hashspring.com/${params.locale}/analysis/${params.id}`;
+  const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
+  const canonicalUrl = analysisDetailUrl(locale,article.slug);
   const ogImage = article.cover_image || `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`;
 
   return {
@@ -128,10 +128,10 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     alternates: {
       canonical: canonicalUrl,
       languages: {
-        en: `/en/analysis/${params.id}`,
-        zh: `/zh/analysis/${params.id}`,
-        fil: `/fil/analysis/${params.id}`,
-        'x-default': `/en/analysis/${params.id}`,
+        en: `/en/analysis/${encodeURIComponent(article.slug)}`,
+        zh: `/zh/analysis/${encodeURIComponent(article.slug)}`,
+        fil: `/fil/analysis/${encodeURIComponent(article.slug)}`,
+        'x-default': `/en/analysis/${encodeURIComponent(article.slug)}`,
       } as Record<string, string>,
     },
     openGraph: {
@@ -209,7 +209,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             headline: localizedArticle.title,
             description: localizedArticle.excerpt,
             datePublished: localizedArticle.published_at,
-            dateModified: localizedArticle.published_at,
+            dateModified: localizedArticle.editorial_updated_at || localizedArticle.published_at,
             author: {
               '@type': 'Organization',
               name: localizedArticle.author || 'HashSpring Research',
@@ -226,7 +226,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
               '@id': `https://www.hashspring.com/${locale}/analysis/${localizedArticle.slug}`,
             },
             url: `https://www.hashspring.com/${locale}/analysis/${localizedArticle.slug}`,
-            inLanguage: locale === 'zh' ? 'zh-Hans' : locale === 'fil' ? 'fil' : 'en',
+            inLanguage: locale === 'zh' ? 'zh-Hant' : locale === 'fil' ? 'fil' : 'en',
             articleSection: 'Crypto Analysis',
             wordCount: localizedArticle.char_count || undefined,
             image: localizedArticle.cover_image
@@ -273,6 +273,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
               <span>{localizedArticle.author || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
               <span>{formatDate(localizedArticle.published_at, locale)}</span>
+              {localizedArticle.editorial_updated_at && <span>{isEn?'Updated ':'更新 '}{formatDate(localizedArticle.editorial_updated_at,locale)}</span>}
               <span>{isEn ? `${readTime} min read` : `${readTime} 分钟阅读`}</span>
               {localizedArticle.views > 0 && (
                 <span>{localizedArticle.views.toLocaleString()} {isEn ? 'views' : '阅读'}</span>

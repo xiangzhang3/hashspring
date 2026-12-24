@@ -45,6 +45,7 @@ export default function robots(): MetadataRoute.Robots {
     sitemap: [
       'https://www.hashspring.com/sitemap.xml',
       'https://www.hashspring.com/news-sitemap.xml',
+      'https://www.hashspring.com/sitemap-archive/index.xml',
       'https://www.hashspring.com/sections-sitemap.xml',
     ],
   };

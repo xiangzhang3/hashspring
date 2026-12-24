@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GET as sitemap } from '../src/app/sections-sitemap.xml/route';
 import { GET as robotsTxt } from '../src/app/robots.txt/route';
+import { GET as discovery } from '../src/app/llms.txt/route';
 import robots from '../src/app/robots';
 import { SITE_LOCALES, SITE_URL } from '../src/lib/seo';
 import { sectionMetadata } from '../src/lib/sections';
@@ -17,10 +18,11 @@ test('section sitemap works without database access, excludes archive URLs and h
   const expected = SITE_LOCALES.flatMap(code => paths.map(path => SITE_URL + '/' + code + path));
   assert.deepEqual(urls.sort(), expected.sort());
   assert.doesNotMatch(xml, /<lastmod>|\/analysis|\/api\//);
-  for (const name of ['sitemap.xml', 'news-sitemap.xml', 'sections-sitemap.xml']) {
+  for (const name of ['sitemap.xml', 'news-sitemap.xml', 'sitemap-archive/index.xml', 'sections-sitemap.xml']) {
     const url = SITE_URL + '/' + name;
     assert.ok((await (await robotsTxt()).text()).includes('Sitemap: ' + url));
     assert.ok(robots().sitemap?.includes(url));
+    assert.ok((await (await discovery()).text()).includes(url));
   }
 });
 

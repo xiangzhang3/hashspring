@@ -7,9 +7,9 @@ type Edition = Record<SiteLocale, [string, string]>;
 // archive sitemap, which must retain its retry behavior during outages.
 export const sections = {
   '': {
-    en: ['Crypto News, Bitcoin Updates and Market Data', 'Read crypto headlines about Bitcoin, Ethereum, exchanges and regulation. Check the named source on each update and explore market data.'],
-    zh: ['加密貨幣新聞、比特幣快訊與市場行情', '追蹤比特幣、以太坊、交易所與監管動態，查看快訊列出的消息來源和市場行情。'],
-    fil: ['Balita sa Crypto, Bitcoin at mga Presyo', 'Basahin ang mga balita tungkol sa Bitcoin, Ethereum, mga palitan at regulasyon. Tingnan ang pinagmulan ng balita at datos sa merkado.'],
+    en: ['Crypto News, Bitcoin Markets and Analysis', 'Follow Bitcoin and Ethereum markets, crypto news, on-chain activity and research from HashSpring.'],
+    zh: ['加密貨幣快訊、比特幣行情與市場分析', '追蹤比特幣、以太坊行情與鏈上動態，閱讀全球加密貨幣快訊及市場研究。'],
+    fil: ['Balita at Pagsusuri sa Crypto at Bitcoin', 'Subaybayan ang Bitcoin at Ethereum, mga balita sa crypto at pagsusuri ng merkado.'],
   },
   '/flashnews': {
     en: ['Crypto Flash News', 'Browse recent cryptocurrency headlines, exchange notices and regulatory developments. Open an update to check the source and context.'],
@@ -43,6 +43,7 @@ export function sectionMetadata(locale: SiteLocale, path: Section): Metadata {
   const image = `${SITE_URL}/og-image.png`;
   return {
     title, description,
+    robots: { index: true, follow: true, 'max-snippet': -1, 'max-image-preview': 'large', 'max-video-preview': -1 },
     alternates: {
       canonical: url(locale),
       languages: { ...Object.fromEntries(SITE_LOCALES.map(code => [code, url(code)])), 'x-default': url('en') },

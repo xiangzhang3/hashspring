@@ -16,6 +16,7 @@ HashSpring publishes real-time cryptocurrency flash news and longer analysis art
 
 ## Main sections
 - Home: /en, /zh, /fil
+- Daily briefing: /en/daily, /zh/daily, /fil/daily
 - Flash news: /en/flashnews, /zh/flashnews, /fil/flashnews
 - Analysis: /en/analysis, /zh/analysis, /fil/analysis
 - Market: /en/market, /zh/market, /fil/market
@@ -25,6 +26,7 @@ HashSpring publishes real-time cryptocurrency flash news and longer analysis art
 ## Discovery
 - Sitemap: https://www.hashspring.com/sitemap.xml
 - News sitemap: https://www.hashspring.com/news-sitemap.xml
+- Archive index: https://www.hashspring.com/sitemap-archive/index.xml
 - Section sitemap: https://www.hashspring.com/sections-sitemap.xml
 - RSS: https://www.hashspring.com/en/feed.xml, https://www.hashspring.com/zh/feed.xml, https://www.hashspring.com/fil/feed.xml
 - Robots: https://www.hashspring.com/robots.txt

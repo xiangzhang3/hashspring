@@ -1,3 +1,6 @@
+import {recoveredFlash} from '@/lib/recovered';
+import {lookupArchive} from '@/lib/flash-lookup';
+import {generateSeoSlug} from '@/lib/seo';
 import { requestTranslation } from '@/lib/api/translation-provider';
 /**
  * HashSpring Flash News API
@@ -53,24 +56,6 @@ function cleanTitle(t: string): string {
 /**
  * 生成 SEO 友好的 slug：英文标题关键词 + 短 hash（保证唯一性）
  * 例: "Bitcoin Surges Past $95K" → "bitcoin-surges-past-95k-hljy9zn"
- */
-function generateSeoSlug(title: string, hashId: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/\$([a-z0-9]+)/g, '$1')  // $BTC → btc
-    .replace(/[^a-z0-9\s-]/g, '')      // 去除特殊字符
-    .replace(/\s+/g, '-')              // 空格 → 连字符
-    .replace(/-+/g, '-')               // 去重连字符
-    .replace(/^-|-$/g, '')             // 去首尾连字符
-    .slice(0, 60);                     // 限制长度
-
-  // slug + 短 hash 保证唯一
-  const shortHash = hashId.replace(/^h/, '').slice(0, 8);
-  return slug ? `${slug}-${shortHash}` : hashId;
-}
-
-/**
- * Clean article body: remove JSON-LD structured data, HTML tags, script/style blocks
  */
 function sanitizeBody(raw: string): string {
   if (!raw) return '';
@@ -884,7 +869,7 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
 
       // 文章正文：优先原文 description → fallback AI body → 最后拼接 analysis + comment
       // 用户要求：所有内容按原文收集，取消 AI 文章缩写
-      let body = sanitizeBody((locale === 'zh' ? row.description_zh || row.body_zh : locale === 'fil' ? row.description_fil || row.body_fil : row.description_en || row.body_en) || row.description || '');
+      let body = sanitizeBody((locale === 'zh' ? row.body_zh || row.description_zh : locale === 'fil' ? row.body_fil || row.description_fil : row.body_en || row.description_en) || row.description || '');
       if (!body) {
         body = locale === 'zh'
           ? (row.body_zh || row.body_en || '')
@@ -903,7 +888,8 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
       return {
         id: seoSlug,
         level: (row.level === 'red' || row.level === 'orange' || row.level === 'blue') ? row.level : 'blue',
-        time: relativeTime(row.pub_date, locale),
+        publishedAt: row.pub_date,
+    time: relativeTime(row.pub_date, locale),
         title: cleanTitle(locale === 'zh' ? (row.title_zh || row.title) : locale === 'fil' ? (row.title_fil || row.title_en || row.title) : (row.title_en || row.title)),
         description: desc || undefined,
         body: body || undefined,
@@ -986,31 +972,19 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
 }
 
 // ─── 按 slug 查单条记录（详情页用） ──────────────────────────
-async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashItem | null> {
-  if (!getSupabaseUrl() || getSupabaseReadKeys().length === 0) return null;
+async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashItem | null | undefined> {
+  if (!getSupabaseUrl() || getSupabaseReadKeys().length === 0) return undefined;
 
   try {
-    // 从 slug 提取末尾 hash（如 senators-file-bill-...-umvaue → umvaue）
-    const hashMatch = slug.match(/-([a-z0-9]{4,10})$/);
-    const shortHash = hashMatch ? hashMatch[1] : slug;
-
-    const params = new URLSearchParams({
-      select: 'content_hash,title,title_en,title_zh,title_fil,description,description_en,description_zh,description_fil,body_en,body_zh,body_fil,link,source,source_type,category,level,pub_date,analysis,comment,lang',
-      'content_hash': `like.*${shortHash}`,
-      limit: '1',
+    const row = await lookupArchive<any>(slug,'content_hash,title,title_en,title_zh,title_fil,description,description_en,description_zh,description_fil,body_en,body_zh,body_fil,link,source,source_type,category,level,pub_date,analysis,comment,lang',async query=>{
+      const res=await supabaseRead(query,60);
+      return res?.ok ? await res.json() : undefined;
     });
-
-    const res = await supabaseRead(`flash_news?${params}`, 60);
-
-    if (!res || !res.ok) return null;
-    const rows = await res.json();
-    if (!rows || rows.length === 0) return null;
-
-    const row = rows[0];
+    if(!row) return row;
     const titleForSlug = row.title_en || row.title || '';
     const seoSlug = generateSeoSlug(titleForSlug, row.content_hash);
 
-    let body = sanitizeBody((locale === 'zh' ? row.description_zh || row.body_zh : locale === 'fil' ? row.description_fil || row.body_fil : row.description_en || row.body_en) || row.description || '');
+    let body = sanitizeBody((locale === 'zh' ? row.body_zh || row.description_zh : locale === 'fil' ? row.body_fil || row.description_fil : row.body_en || row.description_en) || row.description || '');
     if (!body) {
       body = locale === 'zh'
         ? (row.body_zh || row.body_en || '')
@@ -1030,7 +1004,8 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
     return {
       id: seoSlug,
       level: (row.level === 'red' || row.level === 'orange' || row.level === 'blue') ? row.level : 'blue',
-      time: relativeTime(row.pub_date, locale),
+      publishedAt: row.pub_date,
+    time: relativeTime(row.pub_date, locale),
       title: cleanTitle(locale === 'zh' ? (row.title_zh || row.title) : locale === 'fil' ? (row.title_fil || row.title_en || row.title) : (row.title_en || row.title)),
       description: desc || undefined,
       body: body || undefined,
@@ -1042,7 +1017,7 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
     };
   } catch (err) {
     console.warn('[Flash API] Single slug lookup failed:', err);
-    return null;
+    return undefined;
   }
 }
 
@@ -1054,8 +1029,10 @@ export async function GET(request: NextRequest) {
   const slugParam = request.nextUrl.searchParams.get('slug');
 
   // ─── 单条查询模式：按 slug 末尾 hash 直接查 Supabase ───
+  let archiveUnavailable = false;
   if (slugParam) {
-    const item = await fetchSingleBySlug(slugParam, locale);
+    const item = recoveredFlash(slugParam,locale) || await fetchSingleBySlug(slugParam, locale);
+    archiveUnavailable = item === undefined;
     if (item) {
       return NextResponse.json(item, {
         headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120', 'X-Source': 'supabase-single' },
@@ -1069,7 +1046,7 @@ export async function GET(request: NextRequest) {
   const pageSize = Math.min(50, Math.max(10, parseInt(request.nextUrl.searchParams.get('limit') || '30', 10) || 30));
 
   // ✅ 优先从 Supabase 读取 worker 写入的数据
-  const supabaseItems = await fetchFromSupabase(locale, categoryFilter, offset, pageSize);
+  const supabaseItems = slugParam ? null : await fetchFromSupabase(locale, categoryFilter, offset, pageSize);
   if (supabaseItems && supabaseItems.length > 0) {
     return NextResponse.json(supabaseItems, {
       headers: {
@@ -1185,6 +1162,9 @@ export async function GET(request: NextRequest) {
       ? flashItems.filter(item => item.id === slugParam)
       : flashItems.slice(offset, offset + pageSize);
     if (slugParam && flashItems.length === 0) {
+      if (archiveUnavailable) return NextResponse.json({ error: 'Archive temporarily unavailable' }, {
+        status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '60' },
+      });
       return NextResponse.json(null, { status: 404 });
     }
 

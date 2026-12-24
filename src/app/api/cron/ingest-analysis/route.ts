@@ -1,21 +1,8 @@
-/**
- * Analysis Article Ingestion Cron
- *
- * Fetches analysis/opinion articles from crypto RSS feeds,
- * filters for long-form content, translates to Chinese,
- * and inserts into the `articles` table.
- *
- * Schedule: Daily at 12:00 UTC
- * Manual:   GET /api/cron/ingest-analysis
- *
- * Env: SUPABASE_URL, SUPABASE_SERVICE_KEY, ANTHROPIC_API_KEY, CRON_SECRET
- */
-
 import { NextRequest, NextResponse } from 'next/server';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
-const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY || '';
+
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
 const MAX_ARTICLES = 10; // per run
@@ -120,7 +107,7 @@ async function fetchRss(url: string, sourceName: string): Promise<RssItem[]> {
       const pubDate = getTag('pubDate');
       const author = getTag('dc:creator') || getTag('author') || sourceName;
 
-      if (title && link) {
+      if (title && /^https:\/\//i.test(link)) {
         items.push({
           title,
           link,
@@ -138,57 +125,11 @@ async function fetchRss(url: string, sourceName: string): Promise<RssItem[]> {
   }
 }
 
-async function translateToZh(
-  title: string,
-  excerpt: string
-): Promise<{ titleZh: string; excerptZh: string }> {
-  if (!ANTHROPIC_KEY) return { titleZh: '', excerptZh: '' };
-  try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': ANTHROPIC_KEY,
-        'anthropic-version': '2023-06-01',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: 500,
-        messages: [
-          {
-            role: 'user',
-            content: `Translate to Simplified Chinese. Return JSON only: {"title_zh":"...","excerpt_zh":"..."}\n\nTitle: ${title}\nExcerpt: ${excerpt.slice(0, 500)}`,
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(20000),
-    });
-
-    if (!res.ok) return { titleZh: '', excerptZh: '' };
-    const data = await res.json();
-    const text = data.content?.[0]?.text || '';
-    const match = text.match(/\{[\s\S]*\}/);
-    if (match) {
-      const parsed = JSON.parse(match[0]);
-      return {
-        titleZh: parsed.title_zh || '',
-        excerptZh: parsed.excerpt_zh || '',
-      };
-    }
-  } catch { /* ignore */ }
-  return { titleZh: '', excerptZh: '' };
-}
-
-// ── Main handler ────────────────────────────────────────
 export async function GET(request: NextRequest) {
   // Auth check
   const authHeader = request.headers.get('authorization');
-  if (CRON_SECRET && authHeader !== `Bearer ${CRON_SECRET}`) {
-    // Allow Vercel cron (no auth header) but block random callers
-    const isVercelCron = request.headers.get('x-vercel-cron') === '1';
-    if (!isVercelCron) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+  if (!CRON_SECRET || authHeader !== `Bearer ${CRON_SECRET}`) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   if (!SUPABASE_URL || !SUPABASE_KEY) {
@@ -207,7 +148,7 @@ export async function GET(request: NextRequest) {
   const allItems: RssItem[] = [];
   for (const src of SOURCES) {
     const items = await fetchRss(src.url, src.name);
-    const analysis = items.filter((it) => isAnalysis(it.title, it.description));
+    const analysis = items.filter((it) => stripHtml(it.contentHtml).length >= 900 && stripHtml(it.contentHtml) !== it.description && isAnalysis(it.title, it.description));
     log(`${src.name}: ${items.length} total → ${analysis.length} analysis`);
     allItems.push(...analysis);
   }
@@ -218,27 +159,23 @@ export async function GET(request: NextRequest) {
   }
 
   // 2. Dedup against existing source_urls
-  const urls = allItems.map((a) => a.link).filter(Boolean);
-  let existingUrls = new Set<string>();
+  const candidates = Array.from(new Map(allItems.map(item=>[item.link,item])).values());
+  const existingUrls = new Set<string>();
   try {
-    const urlFilter = urls.slice(0, 50).map((u) => `"${u}"`).join(',');
-    const qRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/articles?select=source_url&source_url=in.(${urlFilter})`,
-      {
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-        },
-        signal: AbortSignal.timeout(8000),
-      }
-    );
-    if (qRes.ok) {
-      const rows = await qRes.json();
-      existingUrls = new Set(rows.map((r: { source_url: string }) => r.source_url));
+    for(let i=0;i<candidates.length;i+=20){
+      const urls=candidates.slice(i,i+20).map(item=>JSON.stringify(item.link));
+      const params=new URLSearchParams({select:'source_url',source_url:'in.('+urls.join(',')+')'});
+      const response=await fetch(SUPABASE_URL+'/rest/v1/articles?'+params,{
+        headers:{apikey:SUPABASE_KEY, Authorization:'Bearer '+SUPABASE_KEY},
+        cache:'no-store',signal:AbortSignal.timeout(8000)
+      });
+      if(!response.ok) throw Error('Archive unavailable');
+      for(const row of await response.json())existingUrls.add(row.source_url);
     }
-  } catch { /* proceed with empty set */ }
-
-  const newItems = allItems.filter((a) => !existingUrls.has(a.link));
+  }catch{
+    return NextResponse.json({ok:false,error:'Cannot check duplicates'},{status:503});
+  }
+  const newItems = candidates.filter(a => !existingUrls.has(a.link));
   log(`${allItems.length} candidates, ${existingUrls.size} exist, ${newItems.length} new`);
 
   // Sort newest first and limit
@@ -254,13 +191,9 @@ export async function GET(request: NextRequest) {
   for (const item of batch) {
     const slug = makeSlug(item.title, item.source);
     const category = detectCategory(`${item.title} ${item.description}`);
-    const excerpt = item.description.slice(0, 500);
-    const contentText = stripHtml(item.contentHtml || item.description);
+    const contentText = stripHtml(item.contentHtml);
     const charCount = contentText.length;
-    const readTime = Math.max(1, Math.round(charCount / 1000));
-
-    // Translate
-    const { titleZh, excerptZh } = await translateToZh(item.title, excerpt);
+    const readTime = Math.max(1, Math.ceil(charCount / 1000));
 
     // Parse date
     let publishedAt: string | null = null;
@@ -271,23 +204,23 @@ export async function GET(request: NextRequest) {
 
     const row = {
       slug,
-      title: titleZh || item.title,
+      title: item.title,
       title_en: item.title,
-      excerpt: excerptZh || excerpt,
-      excerpt_en: excerpt,
-      content: contentText.slice(0, 10000),
-      content_html: (item.contentHtml || item.description).slice(0, 20000),
+      excerpt: item.description.slice(0,500),
+      excerpt_en: item.description.slice(0,500),
+      content: contentText,
+      content_html: '',
       cover_image: '',
       category: 'analysis',
       author: item.author || item.source,
-      tags: category !== 'analysis' ? [category] : [],
-      locale: titleZh ? 'zh' : 'en',
+      tags: ['editor-review',category],
+      locale: 'en',
       source: item.source.toLowerCase().replace(/\s+/g, ''),
       source_url: item.link,
       published_at: publishedAt || new Date().toISOString(),
       char_count: charCount,
       read_time: readTime,
-      is_published: true,
+      is_published: false,
       is_featured: false,
     };
 
@@ -322,9 +255,9 @@ export async function GET(request: NextRequest) {
   log(`Done: ${inserted}/${batch.length} articles ingested`);
 
   return NextResponse.json({
-    ok: true,
+    ok: inserted === batch.length,
     inserted,
     total: batch.length,
     logs,
-  });
+  }, {status: inserted===batch.length ? 200 : 503});
 }

@@ -34,6 +34,7 @@ interface FlashRow {
   title_zh: string;
   title_fil: string | null;
   description: string;
+  description_en?:string; description_zh?:string; description_fil?:string;
   body_en: string | null;
   body_zh: string | null;
   body_fil: string | null;
@@ -82,7 +83,7 @@ export async function GET(
   const feedItems: FeedItem[] = [];
 
   const flashResult = await supabaseSelect<FlashRow[]>(
-    'flash_news?select=content_hash,title,title_en,title_zh,title_fil,description,body_en,body_zh,body_fil,link,source,category,level,pub_date&order=pub_date.desc&limit=30',
+    'flash_news?select=content_hash,title,title_en,title_zh,title_fil,description,description_en,description_zh,description_fil,body_en,body_zh,body_fil,link,source,category,level,pub_date&order=pub_date.desc&limit=30',
     { revalidate: 120 },
   );
 
@@ -93,8 +94,9 @@ export async function GET(
         : isFil
           ? row.title_fil || row.title_en || row.title
           : row.title_zh || row.title;
-      const itemDesc = row.description
-        || (isEn ? row.body_en : isFil ? (row.body_fil || row.body_en) : row.body_zh)
+      const itemDesc = (isEn ? row.body_en : isFil ? (row.body_fil || row.body_en) : row.body_zh)
+        || (isEn?row.description_en:isFil?row.description_fil:row.description_zh)
+        || row.description
         || '';
       const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
       const detailUrl = flashDetailUrl(locale, seoSlug);
@@ -120,7 +122,7 @@ export async function GET(
         description: (item.body || item.description || '').slice(0, 500),
         link: detailUrl,
         guid: detailUrl,
-        pubDate: new Date().toISOString(),
+        pubDate: item.publishedAt || '',
         category: item.category || 'Crypto',
         source: item.source || 'HashSpring',
         author: 'HashSpring',
@@ -179,7 +181,7 @@ export async function GET(
       : 'HashSpring 即时加密货币快讯、深度分析与市场情报。';
   const feedUrl = `${SITE}/${locale}/feed.xml`;
   const lastBuild = items.length
-    ? new Date(items[0].pubDate).toUTCString()
+    ? new Date(items[0].pubDate || Date.now()).toUTCString()
     : new Date().toUTCString();
 
   // ── Build items XML ─────────────────────────────────────

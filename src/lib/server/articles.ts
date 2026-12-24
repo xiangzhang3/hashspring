@@ -23,6 +23,7 @@ export interface ArticleRecord {
   source: string;
   source_url: string;
   published_at: string;
+  editorial_updated_at?:string;
   read_time: number;
   views: number;
   char_count: number;
@@ -34,7 +35,7 @@ export type ArticleLookup =
   | { status: 'unavailable' };
 
 const DETAIL_SELECT =
-  'id,slug,title,title_en,title_fil,excerpt,excerpt_en,excerpt_fil,content,content_en,content_fil,content_html,content_html_en,content_html_fil,cover_image,category,author,tags,locale,source,source_url,published_at,read_time,views,char_count';
+  'id,slug,title,title_en,title_fil,excerpt,excerpt_en,excerpt_fil,content,content_en,content_fil,content_html,content_html_en,content_html_fil,cover_image,category,author,tags,locale,source,source_url,published_at,editorial_updated_at,read_time,views,char_count';
 
 const LIST_SELECT =
   'id,slug,title,excerpt,title_en,title_fil,excerpt_en,excerpt_fil,cover_image,category,author,tags,published_at,read_time,views,char_count,locale,source';
@@ -83,13 +84,13 @@ export async function fetchRelatedArticles(currentId: number, limit = 5): Promis
 }
 
 const ARTICLE_SITEMAP_TTL_MS = 60 * 60 * 1000;
-let lastGoodArticleSitemap: { expires: number; rows: Array<{ slug: string; published_at: string }> } | null = null;
+let lastGoodArticleSitemap: { expires: number; rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }> } | null = null;
 
 export async function fetchArticleSitemapRows(
   limit = 2000,
-): Promise<{ rows: Array<{ slug: string; published_at: string }>; unavailable: boolean }> {
-  const result = await supabaseSelect<Array<{ slug: string; published_at: string }>>(
-    `articles?select=slug,published_at&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
+): Promise<{ rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }>; unavailable: boolean }> {
+  const result = await supabaseSelect<Array<{ slug: string; published_at: string; editorial_updated_at?: string }>>(
+    `articles?select=slug,published_at,editorial_updated_at&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
     { revalidate: 600 },
   );
   if (result.ok && Array.isArray(result.data)) {

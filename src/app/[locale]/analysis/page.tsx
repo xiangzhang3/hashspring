@@ -14,8 +14,6 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 // ── Featured article curation ──
-// Pin a specific article as the #1 featured (by title keyword match)
-const PINNED_FEATURED_TITLE = '2025-2026年比特币市场周期分析';
 // Exclude these slugs from the top 5 hero section
 const EXCLUDED_FROM_HERO: string[] = [
   'midnight-night-on-verge-of-atl-up-from-there-shiba-inu-shib--579932cb',
@@ -26,16 +24,6 @@ type Article = ArticleRecord;
 async function fetchArticles(page = 1, pageSize = 30): Promise<{ articles: Article[]; unavailable: boolean }> {
   const offset = (page - 1) * pageSize;
   return fetchAnalysisList(pageSize, offset);
-}
-
-async function fetchPinnedArticle(titleKeyword: string): Promise<Article | null> {
-  if (!titleKeyword) return null;
-  const result = await supabaseSelect<Article[]>(
-    `articles?select=id,slug,title,excerpt,title_en,excerpt_en,cover_image,category,author,tags,published_at,read_time,views,char_count,locale,source&title=like.*${encodeURIComponent(titleKeyword)}*&is_published=eq.true&limit=1`,
-    { revalidate: 120 },
-  );
-  if (!result.ok || !Array.isArray(result.data)) return null;
-  return result.data[0] || null;
 }
 
 async function fetchArticleCount(): Promise<number> {
@@ -97,30 +85,30 @@ function getSourceLabel(article: Article, locale: Locale): string {
   return locale === 'en' ? 'HashSpring' : 'HashSpring 编辑部';
 }
 
-export async function generateMetadata({ params }: { params: { locale: string } }) {
+export async function generateMetadata({ params, searchParams }: { params: { locale: string }; searchParams: {page?:string} }) {
   const locale = params.locale as Locale;
   const isEn = locale === 'en';
   const store = await probeAnalysisStore();
   if (store === 'unavailable') noStore();
-  const title = isEn
-    ? 'Bitcoin & Crypto Market Cycle Analysis 2025-2026 | Expert Research — HashSpring'
-    : '比特币与加密市场周期分析 2025-2026 | 专家深度研究 — HashSpring';
-  const description = isEn
-    ? 'Complete Bitcoin market cycle analysis for 2025-2026. MVRV Z-Score, halving cycle timeline, institutional adoption trends, and altcoin research — expert-grade crypto intelligence.'
-    : '2025-2026年比特币市场周期完整分析：MVRV Z-Score、减半周期时间线、机构采用趋势与山寨币研究。专业级加密市场情报。';
+  const n = Math.max(1,parseInt(searchParams.page || '1',10)||1);
+  const suffix = n>1 ? '?page='+n : '';
+  const heading = isEn ? 'Crypto Market Analysis' : locale==='zh' ? '加密市場深度分析' : 'Pagsusuri sa Merkado ng Crypto';
+  const title = heading + (n>1 ? ' · '+n : '') + ' | HashSpring';
+  const description = isEn ? 'Explore research on Bitcoin, DeFi, on-chain activity and digital asset regulation.'
+    : locale==='zh' ? '探索比特幣、去中心化金融、鏈上數據及數位資產監管的研究。' : 'Basahin ang pagsusuri sa Bitcoin, DeFi at mga patakaran sa digital asset.';
+  const pageUrl = (lang:string) => 'https://www.hashspring.com/'+lang+'/analysis'+suffix;
 
   return {
-    title,
-    description,
+    title, description,
     alternates: {
-      canonical: `https://www.hashspring.com/${locale}/analysis`,
-      languages: { en: '/en/analysis', zh: '/zh/analysis', fil: '/fil/analysis', 'x-default': '/en/analysis' } as Record<string, string> as Record<string, string>,
+      canonical: pageUrl(locale),
+      languages: { en:pageUrl('en'),zh:pageUrl('zh'),fil:pageUrl('fil'),'x-default':pageUrl('en') },
     },
     openGraph: {
       title,
       description,
       type: 'website',
-      url: `https://www.hashspring.com/${locale}/analysis`,
+      url: pageUrl(locale),
       siteName: 'HashSpring',
     },
     robots: store === 'unavailable' ? NOINDEX_ROBOTS : { index: true, follow: true },
@@ -135,19 +123,16 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
 
   let rawArticles: Article[] = [];
   let totalCount = 0;
-  let pinnedRaw: Article | null = null;
   let unavailable = false;
 
   try {
-    const [listResult, count, pinned] = await Promise.all([
+    const [listResult, count] = await Promise.all([
       fetchArticles(currentPage, pageSize),
       fetchArticleCount(),
-      currentPage === 1 ? fetchPinnedArticle(PINNED_FEATURED_TITLE) : Promise.resolve(null),
     ]);
     rawArticles = listResult.articles;
     unavailable = listResult.unavailable;
     totalCount = count;
-    pinnedRaw = pinned;
   } catch (err) {
     console.error('[AnalysisPage] Data fetch failed:', err);
     unavailable = true;
@@ -159,23 +144,15 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
   const isEn = locale === 'en';
   const totalPages = Math.ceil(totalCount / pageSize);
 
-  // Build hero section: pinned article first, then latest (excluding blocked slugs + pinned)
+  // Build hero section: latest articles (excluding blocked slugs + pinned)
   let heroPool = articles.filter(a => !EXCLUDED_FROM_HERO.includes(a.slug));
   let featured: typeof articles[0] | undefined;
   let topColumn: typeof articles;
   let feed: typeof articles;
 
-  if (currentPage === 1 && pinnedRaw) {
-    const [pinnedLocalized] = await localizeArticleList([pinnedRaw], locale);
-    featured = pinnedLocalized;
-    heroPool = heroPool.filter(a => a.slug !== pinnedRaw.slug);
-    topColumn = heroPool.slice(0, 4);
-    feed = heroPool.slice(4);
-  } else {
     featured = heroPool[0];
     topColumn = heroPool.slice(1, 5);
     feed = heroPool.slice(5);
-  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:py-8">

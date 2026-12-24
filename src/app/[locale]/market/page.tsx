@@ -1,4 +1,5 @@
-import { sectionMetadata } from '@/lib/sections';
+import { sectionMetadata, sections } from '@/lib/sections';
+import { notFound } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
@@ -13,18 +14,14 @@ export function generateMetadata({ params }: { params: { locale: string } }) {
 }
 
 export default async function MarketPage({ params }: { params: { locale: string } }) {
-  let locale: Locale = 'en';
+  const locale = params.locale as Locale;
+  if (!Object.hasOwn(sections['/market'], locale)) notFound();
+  const [heading, description] = sections['/market'][locale];
   let dict;
-  let isEn = true;
-  const isFil = params.locale === 'fil';
-
   try {
-    locale = (params.locale || 'en') as Locale;
     dict = await getDictionary(locale);
-    isEn = locale === 'en';
-  } catch (e) {
-    console.error('[MarketPage] getDictionary failed:', e);
-    // Use a minimal fallback dict to prevent crash
+  } catch (error) {
+    console.error('[MarketPage] getDictionary failed:', error);
     dict = await getDictionary('en');
   }
 
@@ -36,11 +33,9 @@ export default async function MarketPage({ params }: { params: { locale: string 
           __html: JSON.stringify({
             '@context': 'https://schema.org',
             '@type': 'WebPage',
-            name: isEn ? 'Cryptocurrency Market Data' : isFil ? 'Cryptocurrency Market Data' : '加密貨幣行情數據',
+            name: heading,
             url: `https://www.hashspring.com/${locale}/market`,
-            description: isEn
-              ? 'Real-time cryptocurrency market data, prices, trends and analysis.'
-              : '即時加密貨幣行情數據、價格、趨勢與分析。',
+            description,
             isPartOf: { '@type': 'WebSite', name: 'HashSpring', url: 'https://www.hashspring.com' },
           }),
         }}
@@ -48,14 +43,10 @@ export default async function MarketPage({ params }: { params: { locale: string 
       {/* Page Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-[var(--text-primary)]">
-          {isEn ? 'Cryptocurrency Market' : isFil ? 'Cryptocurrency Market' : '加密貨幣行情'}
+          {heading}
         </h1>
         <p className="text-sm text-[var(--text-secondary)] mt-1">
-          {isEn
-            ? 'Real-time prices, market cap, volume and trends powered by CoinGecko'
-            : isFil
-              ? 'Real-time prices, market cap, volume and trends powered by CoinGecko'
-              : '即時價格、市值、成交量與趨勢，數據來源 CoinGecko'}
+          {description}
         </p>
       </div>
 

@@ -25,35 +25,39 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const pageUrl = flashDetailUrl(locale, canonicalSlug);
   const category = article?.category || 'Crypto';
   const source = article?.source || 'HashSpring';
+  // Per-article share image (same generator analysis pages use) instead of the shared brand image.
+  const ogImage = `https://www.hashspring.com/api/og?title=${encodeURIComponent(title)}&type=flash`;
 
   return {
-    title: `${title} | HashSpring`,
+    title: title + ' | HashSpring',
     description,
     keywords: [category, 'crypto', 'blockchain', 'news', source].filter(Boolean),
     alternates: {
       canonical: pageUrl,
       languages: {
+        'x-default': flashDetailUrl('en',canonicalSlug),
         en: `/en/flash/${canonicalSlug}`,
         zh: `/zh/flash/${canonicalSlug}`,
         fil: `/fil/flash/${canonicalSlug}`,
       } as Record<string, string>,
     },
     openGraph: {
-      title: `${title} | HashSpring`,
+      title,
       description,
       type: 'article',
       url: pageUrl,
       siteName: 'HashSpring',
       section: category,
       tags: [category, 'crypto', 'blockchain'],
-      images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: title }],
+      images: [{ url: ogImage, width: 1200, height: 630, alt: title }],
       locale: locale === 'zh' ? 'zh_TW' : locale === 'fil' ? 'fil_PH' : 'en_US',
     },
     twitter: {
-      card: 'summary',
+      card: 'summary_large_image',
       site: '@hashspring',
-      title: `${title} | HashSpring`,
+      title,
       description,
+      images: [ogImage],
     },
     robots: lookup.status === 'missing'
       ? { index: false, follow: true }
@@ -68,7 +72,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
 
 function ArticleJsonLd({ title, description, url, datePublished, category, source }: {
   title: string; description: string; url: string;
-  datePublished: string; category: string; source: string;
+  datePublished?: string; category: string; source: string;
 }) {
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -153,7 +157,7 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
         title={article.title}
         description={description}
         url={pageUrl}
-        datePublished={new Date().toISOString()}
+        datePublished={article.publishedAt}
         category={article.category}
         source={article.source || 'HashSpring'}
       />
