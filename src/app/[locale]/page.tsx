@@ -16,7 +16,7 @@ import { localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList } from '@/lib/server/articles';
 import { fetchFlashList } from '@/lib/server/flash-content';
 
-export const revalidate = 120;
+export const revalidate = 30;
 
 interface Article {
   id: number;

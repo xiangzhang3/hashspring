@@ -12,7 +12,7 @@ function load(path){
   });
   return exports;
 }
-const {chineseLength,englishWords}=load('lib/brief-size');
+const {chineseLength,englishWords,bodyMeetsLengthRule}=load('lib/brief-size');
 const {makeBrief}=load('lib/server/news-brief');
 const {SUPABASE_URL:url,SUPABASE_SERVICE_KEY:key}=process.env;
 async function query(params,patch){
@@ -31,8 +31,9 @@ function reviewedPatch(previous,draft){
   const patch={};
   for(const field of fields){
     const old=previous[field]||'',next=draft[field];
-    if(field==='body_zh'?chineseLength(old)>=200:field==='body_en'?englishWords(old)>=200:old.trim().split(/\s+/).length>=100)continue;
-    if(typeof next!=='string'||/[<>]/.test(next)||(field==='body_zh'?chineseLength(next)<200:field==='body_en'?englishWords(next)<200:next.trim().split(/\s+/).length<100))throw Error('Invalid draft');
+    if(field==='body_fil')continue;
+    if(field==='body_zh'?chineseLength(old)>=200:englishWords(old)>=200)continue;
+    if(typeof next!=='string'||/[<>]/.test(next)||(field==='body_zh'?!bodyMeetsLengthRule(previous.body_zh||previous.body_en||'', next, 'zh'):!bodyMeetsLengthRule(previous.body_en||previous.body_zh||'', next, 'en')))throw Error('Invalid draft');
     patch[field]=next;
   }
   if(!Object.keys(patch).length)throw Error('Already complete');

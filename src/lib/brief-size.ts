@@ -1,3 +1,5 @@
+export const FLASH_MIN = 200;
+
 export function chineseLength(text:string){
   return (text.match(/[\u3400-\u9fff]/g)||[]).length;
 }
@@ -11,4 +13,29 @@ export function briefSize(material:string){
 
 export function englishWords(text:string){
   return (text.replace(/https?:\/\/\S+/g,'').match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g)||[]).length;
+}
+
+export function hasChinese(text:string){
+  return /[\u3400-\u9fff]/.test(text||'');
+}
+
+/** Chinese flashes are counted in Han characters. English flashes stay on the existing word count. */
+export function flashUnits(text:string, lang:'zh'|'en'){
+  return lang==='zh' ? chineseLength(text||'') : englishWords(text||'');
+}
+
+export function sourceMeasure(text:string){
+  const zh=chineseLength(text||'');
+  const en=englishWords(text||'');
+  if(zh>=20 && zh>=en) return {lang:'zh' as const, units:zh};
+  return {lang:'en' as const, units:en};
+}
+
+/** Under 200: keep the actual length. Over 200: published body must be at least 200. Never pad. */
+export function bodyMeetsLengthRule(source:string, body:string, lang:'zh'|'en'){
+  const sourceUnits=sourceMeasure(source).units;
+  const bodyUnits=flashUnits(body, lang);
+  if(!String(body||'').trim() || bodyUnits<=0) return false;
+  if(sourceUnits<FLASH_MIN) return true;
+  return bodyUnits>=FLASH_MIN;
 }
