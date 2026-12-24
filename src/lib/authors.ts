@@ -60,11 +60,25 @@ export function rewriteFirstPublishedFooterLine(line: string | null | undefined)
   const trailing = match?.[3] || '';
   if (!core) return original;
 
-  const chinese = core.match(/^hashspring\s+(于.+首发)$/i);
-  if (chinese) return leading + chinese[1] + trailing;
+  const chinese = core.match(/^(?:hashspring\s+)?(于.+首发)$/i);
+  if (chinese && /hashspring/i.test(core)) return leading + chinese[1] + trailing;
 
-  const english = core.match(/^hashspring\s+(first published in\s+.+)$/i);
-  if (english) return leading + english[1] + trailing;
+  const englishPeriod = core.endsWith('.') ? '.' : '';
+  const englishCore = englishPeriod ? core.slice(0, -1).trim() : core;
+  const englishPatterns = [
+    /^hashspring\s+first published in\s+(.+)$/i,
+    /^hashspring\s+originally published in\s+(.+)$/i,
+    /^hashspring\s+premiered in\s+(.+)$/i,
+    /^hashspring\s+launched first in\s+(.+)$/i,
+    /^hashspring\s+was first launched in\s+(.+)$/i,
+    /^hashspring\s+debut(?:ed)? in\s+(.+)$/i,
+    /^first published by\s+hashspring\s+in\s+(.+)$/i,
+    /^originally published by\s+hashspring\s+in\s+(.+)$/i,
+  ];
+  for (const pattern of englishPatterns) {
+    const matched = englishCore.match(pattern);
+    if (matched?.[1]) return leading + 'first published in ' + matched[1].trim() + englishPeriod + trailing;
+  }
 
   return original;
 }

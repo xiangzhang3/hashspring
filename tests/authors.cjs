@@ -59,6 +59,15 @@ assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Duba
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Bangkok'), 'first published in Bangkok');
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Hong Kong'), 'first published in Hong Kong');
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Tokyo'), 'first published in Tokyo');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Bangkok.'), 'first published in Bangkok.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring originally published in Tokyo'), 'first published in Tokyo');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring premiered in Tokyo'), 'first published in Tokyo');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring launched first in Seoul.'), 'first published in Seoul.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring was first launched in Dubai.'), 'first published in Dubai.');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring debut in Hong Kong'), 'first published in Hong Kong');
+assert.equal(rewriteFirstPublishedFooterLine('First published by HashSpring in Dubai.'), 'first published in Dubai.');
+assert.equal(rewriteFirstPublishedFooterLine('于新加坡首发'), '于新加坡首发');
+assert.equal(rewriteFirstPublishedFooterLine('first published in Singapore'), 'first published in Singapore');
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring Research'), 'HashSpring Research');
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring 行情'), 'HashSpring 行情');
 assert.equal(displayAuthorName('HashSpring Research'), 'HashSpring Research');
