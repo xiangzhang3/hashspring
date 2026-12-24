@@ -240,7 +240,7 @@ export async function GET(request: NextRequest) {
       if (seen.has(hash)) return false;
       seen.add(hash);
       return true;
-    });
+    }).sort((a, b) => Date.parse(b.pubDate || '') - Date.parse(a.pubDate || ''));
 
     console.log(`[CRON] ${newItems.length} new items (${recentItems.length - newItems.length} already exist)`);
 
@@ -249,8 +249,7 @@ export async function GET(request: NextRequest) {
     const ready=new Map<string,{body_en:string;body_zh:string}>();
     const failures:Array<{hash:string;title:string;reason:string}>=[];
     let tried=0;
-    const tickStart=Math.floor(startTime/900000)*5;
-    const queue=newItems.length?newItems.map((_,i)=>newItems[(tickStart+i)%newItems.length]):[];
+    const queue=newItems;
     for(let i=0;i<queue.length && Date.now()-startTime<110000;i+=3){
       await Promise.allSettled(queue.slice(i,i+3).map(async item=>{
         const hash=contentHash(item.title,item.source);

@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { prepareFlash } from '@/lib/server/news-brief';
 import { hasChinese } from '@/lib/brief-size';
+import { bodiesMeetLengthRule } from '@/lib/server/news-brief';
 
 const URL = process.env.SUPABASE_URL || '';
 const KEY = process.env.SUPABASE_SERVICE_KEY || '';
@@ -27,11 +28,19 @@ function refreshFlashPages() {
 
 async function summarize(title: string, description: string, link: string) {
   const brief = await prepareFlash({ title, link, description }, description);
-  return {
+  const fallback = {
     body_en: brief.body_en || description || title,
     body_zh: brief.body_zh || (hasChinese(description) ? description : brief.body_en || description || title),
-    description_en: brief.body_en || description || title,
-    description_zh: brief.body_zh || description || title,
+  };
+  const bodies = brief.body_en && brief.body_zh ? { body_en: brief.body_en, body_zh: brief.body_zh } : fallback;
+  if (!bodiesMeetLengthRule(description || title, bodies) && !bodiesMeetLengthRule(description || title, fallback)) {
+    return { ...fallback, description_en: fallback.body_en, description_zh: fallback.body_zh, reason: brief.reason || 'length rule not met' };
+  }
+  const chosen = bodiesMeetLengthRule(description || title, bodies) ? bodies : fallback;
+  return {
+    ...chosen,
+    description_en: chosen.body_en,
+    description_zh: chosen.body_zh,
     reason: brief.reason || null,
   };
 }

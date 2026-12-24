@@ -34,7 +34,7 @@ async function run(){
  assert.equal(bodyMeetsLengthRule(('word ').repeat(220),('word ').repeat(200),'en'),true);
  assert.equal(bodyMeetsLengthRule('短'.repeat(180),'短'.repeat(40),'zh'),true);
  assert.equal(bodyMeetsLengthRule('長'.repeat(220),'短'.repeat(199),'zh'),false);
- const {checkedBrief,paragraphs}=load('lib/server/news-brief');
+ const {checkedBrief,paragraphs,bodiesMeetLengthRule}=load('lib/server/news-brief');
  const html='<article><p>Recommended card that should not win extraction because it is short.</p></article><article><p>'+('The main report explains the market move with enough detail for readers. ').repeat(4)+'</p></article>';
  assert(paragraphs(html).includes('main report explains'));
  assert.equal(paragraphs('<script type="application/ld+json">{"@type":"NewsArticle","articleBody":"example body from structured data"}</script>'),'example body from structured data');
@@ -45,6 +45,8 @@ async function run(){
  assert(!checkedBrief(output,longSource,longSource));
  const short={en:['Ondo Finance will explore tokenized Japanese ETFs with a Mizuho affiliate.'],zh:['Ondo Finance 將與瑞穗子公司探索日本 ETF 代幣化。']};
  assert(checkedBrief(short,'Ondo Finance and Mizuho affiliate to explore tokenization','Ondo Finance and Mizuho affiliate to explore tokenization of Japanese ETFs'));
+ assert.equal(bodiesMeetLengthRule('長'.repeat(220), {body_en:'short english body', body_zh:'短'.repeat(40)}), false);
+ assert.equal(bodiesMeetLengthRule('短'.repeat(59), {body_en:'Bitcoin ETF single day net inflow of $68.85 million.', body_zh:'短'.repeat(59)}), true);
  console.log('PASS shared prices, expiry, length rule, article extraction, bilingual briefs without Filipino');
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

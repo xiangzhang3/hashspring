@@ -12,3 +12,8 @@ export function serializeSeenIds(ids: Iterable<string>) {
 export function shouldShowToast(flashId: string, seen: Set<string>) {
   return Boolean(flashId) && !seen.has(flashId);
 }
+
+export function isFreshToastItem(publishedAt?: string, now = Date.now()) {
+  const time = Date.parse(publishedAt || '');
+  return Number.isFinite(time) && time <= now + 5 * 60 * 1000 && now - time <= 30 * 60 * 1000;
+}
