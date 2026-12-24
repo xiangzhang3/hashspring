@@ -49,11 +49,56 @@ export function stripContributorPrefixFromLine(line: string | null | undefined):
   return original;
 }
 
+/** Drop the leading HashSpring brand from a first-published footer line, keeping the region. */
+export function rewriteFirstPublishedFooterLine(line: string | null | undefined): string {
+  const original = line || '';
+  if (!original) return original;
+
+  const match = original.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  const leading = match?.[1] || '';
+  const core = match?.[2] || '';
+  const trailing = match?.[3] || '';
+  if (!core) return original;
+
+  const chinese = core.match(/^(?:hashspring\s+)?(于.+首发)$/i);
+  if (chinese && /hashspring/i.test(core)) return leading + chinese[1] + trailing;
+
+  const englishPeriod = core.endsWith('.') ? '.' : '';
+  const englishCore = englishPeriod ? core.slice(0, -1).trim() : core;
+  const englishRegion = englishFirstPublishedRegion(englishCore);
+  if (englishRegion) return leading + 'first published in ' + englishRegion + englishPeriod + trailing;
+
+  return original;
+}
+
+const ENGLISH_FOOTER_REGIONS = ['Hong Kong', 'Singapore', 'Seoul', 'Dubai', 'Bangkok', 'Tokyo'];
+
+function englishFirstPublishedRegion(core: string): string | null {
+  if (!core || core.length > 90 || !/hashspring/i.test(core)) return null;
+  if (
+    !/\b(publish(?:ed|ing)?|launch(?:ed|ing)?|premier(?:e|ed|ing)?|debut(?:ed|ing)?|releas(?:e|ed|ing)|exclusive(?:ly)?|originally|first)\b/i.test(
+      core,
+    )
+  ) {
+    return null;
+  }
+
+  for (const region of ENGLISH_FOOTER_REGIONS) {
+    const regionPattern = region.replace(/\s+/g, '\\s+');
+    if (new RegExp(regionPattern + '$', 'i').test(core)) return region;
+  }
+  return null;
+}
+
+function publicCopyLine(line: string | null | undefined): string {
+  return rewriteFirstPublishedFooterLine(stripContributorPrefixFromLine(line));
+}
+
 export function stripContributorPrefixFromText(text: string | null | undefined): string {
   if (!text) return '';
   return text
     .split('\n')
-    .map((line) => stripContributorPrefixFromLine(line))
+    .map((line) => publicCopyLine(line))
     .join('\n');
 }
 
@@ -62,11 +107,11 @@ export function stripContributorPrefixFromHtml(html: string | null | undefined):
   return html.replace(/<(p|div|h[1-6]|li|span)(\b[^>]*)>([\s\S]*?)<\/\1>/gi, (full, tag, attrs, inner) => {
     if (/<[a-z]/i.test(inner)) {
       const strippedInner = inner.replace(/^(\s*)([^<]+)/, (_match: string, space: string, text: string) => {
-        return space + stripContributorPrefixFromLine(text);
+        return space + publicCopyLine(text);
       });
       return strippedInner === inner ? full : `<${tag}${attrs}>${strippedInner}</${tag}>`;
     }
-    const stripped = stripContributorPrefixFromLine(inner);
+    const stripped = publicCopyLine(inner);
     return stripped === inner ? full : `<${tag}${attrs}>${stripped}</${tag}>`;
   });
 }
