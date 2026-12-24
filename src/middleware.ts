@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { probeAnalysisStore } from '@/lib/server/articles';
+import { probeAuthor } from '@/lib/server/authors';
 import { fetchFlashBySlug } from '@/lib/server/flash-content';
 import { supabaseSelect } from '@/lib/server/supabase';
 import { unavailableResponse } from '@/lib/server/unavailable';
@@ -81,6 +82,18 @@ export async function middleware(request: NextRequest) {
     !isStaticFile
   ) {
     return NextResponse.redirect(new URL(`/${DEFAULT_LOCALE}${pathname}`, request.url), 301);
+  }
+
+  const authorMatch = pathname.match(/^\/(en|zh|fil)\/author\/([^/]+)$/);
+  if (authorMatch && authorMatch[2] !== NOT_FOUND_SEGMENT) {
+    const locale = authorMatch[1];
+    const exists = await probeAuthor(authorMatch[2]);
+    if (exists === 'no') {
+      return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
+    }
+    if (exists === 'unknown') {
+      return unavailableResponse('analysis');
+    }
   }
 
   const analysisListMatch = pathname.match(/^\/(en|zh|fil)\/analysis\/?$/);

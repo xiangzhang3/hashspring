@@ -18,6 +18,7 @@ HashSpring publishes real-time cryptocurrency flash news and longer analysis art
 - Home: /en, /zh, /fil
 - Flash news: /en/flashnews, /zh/flashnews, /fil/flashnews
 - Analysis: /en/analysis, /zh/analysis, /fil/analysis
+- Authors: /en/author/{slug}, /zh/author/{slug}, /fil/author/{slug}
 - Market: /en/market, /zh/market, /fil/market
 - Trending: /en/trending, /zh/trending, /fil/trending
 - About: /en/about, /zh/about, /fil/about

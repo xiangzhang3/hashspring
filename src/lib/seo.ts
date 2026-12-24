@@ -1,3 +1,5 @@
+import { authorPath } from '@/lib/authors';
+
 export const SITE_URL = 'https://www.hashspring.com';
 export const SITE_LOCALES = ['en', 'zh', 'fil'] as const;
 export type SiteLocale = (typeof SITE_LOCALES)[number];
@@ -39,6 +41,15 @@ export function flashDetailUrl(locale: string, slug: string): string {
 
 export function analysisDetailUrl(locale: string, slug: string): string {
   return `${SITE_URL}${analysisDetailPath(locale, slug)}`;
+}
+
+export function authorPagePath(locale: string, slug: string): string {
+  return `/${locale}/author/${encodeURIComponent(slug)}`;
+}
+
+export function authorUrl(locale: string, name: string): string {
+  const path = authorPath(locale, name);
+  return path ? `${SITE_URL}${path}` : '';
 }
 
 export function escapeXml(str: string): string {
