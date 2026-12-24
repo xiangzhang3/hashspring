@@ -106,10 +106,25 @@ function findArticleById(items: FlashItem[], id: string) {
   return { article: null, prevArticle: null, nextArticle: null, related: [], moreNews: items.slice(0, 5) };
 }
 
+function splitLongParagraph(text: string): string[] {
+  if (text.length < 160 || /[\n#*]|^[-•]|^\d+[.)、]|https?:/.test(text)) return [text];
+  const parts: string[] = [];
+  let start = 0;
+  for (const match of Array.from(text.matchAll(/[。！？][」』”’）]*|[.!?](?=\s+[A-Z])/g))) {
+    const end = (match.index ?? 0) + match[0].length;
+    const chinese = /[。！？]/.test(match[0]);
+    if (end - start >= (chinese ? 85 : 300) && text.length - end >= (chinese ? 45 : 110)) {
+      parts.push(text.slice(start, end));
+      start = end;
+    }
+  }
+  return [...parts, text.slice(start)];
+}
+
 function paragraphsFromBody(body?: string): string[] {
   const cleanBody = sanitizeBody(body || '');
   if (cleanBody.length <= 30) return [];
-  return cleanBody.split(/\n\s*\n/).map((p: string) => p.trim()).filter((p: string) => p.length > 0);
+  return cleanBody.split(/\n\s*\n/).map((p: string) => p.trim()).filter((p: string) => p.length > 0).flatMap(splitLongParagraph);
 }
 
 export default function FlashDetailClient({ locale, articleId, dict, initialArticle = null }: Props) {
@@ -284,7 +299,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
           </div>
 
           {/* Title (H1) */}
-          <h1 className="text-2xl sm:text-3xl font-extrabold leading-snug tracking-tight mb-5 max-w-[680px]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold leading-[1.45] sm:leading-[1.45] tracking-tight mb-6 max-w-[680px]">
             {article.title}
           </h1>
 
@@ -352,7 +367,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
           <div className="max-w-[680px] mb-8">
 
             {/* 正文内容框 — 富文本排版引擎 */}
-            <div className="bg-gray-50 dark:bg-[#0F1119] border border-gray-200 dark:border-[#1C1F2E] rounded-xl p-6 sm:p-8 mb-6">
+            <div className="bg-gray-50 dark:bg-[#0F1119] border border-gray-200 dark:border-[#1C1F2E] rounded-xl px-4 py-6 sm:p-8 mb-6">
 
               {/* 來源标注 */}
               <div className="text-[13px] text-gray-400 dark:text-gray-500 mb-5 flex items-center gap-1.5">
@@ -383,7 +398,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
                   <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-10/12" />
                 </div>
               ) : summaryParagraphs.length > 0 ? (
-                <div className="article-body space-y-4">
+                <div className="article-body flash-reading">
                   {summaryParagraphs.map((para, idx) => {
                     const trimmed = para.trim();
 
@@ -482,7 +497,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
 
                     // 普通段落
                     return (
-                      <p key={idx} className="text-[15px] sm:text-base leading-[1.9] text-gray-700 dark:text-gray-300">
+                      <p key={idx} className="text-base sm:text-[17px] leading-[1.95] break-words text-gray-700 dark:text-gray-300">
                         {trimmed}
                       </p>
                     );

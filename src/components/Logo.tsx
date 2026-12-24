@@ -29,10 +29,10 @@ export function LogoFull({ size = 36, locale }: { size?: number; locale?: string
     <a href={isZh ? '/zh' : '/'} className="flex items-center gap-3 no-underline">
       <LogoIcon size={size} />
       <div className="flex flex-col">
-        <span className="text-lg font-extrabold text-white tracking-tight leading-none">
+        <span className="text-lg sm:text-[21px] font-extrabold text-white tracking-tight leading-none">
           HashSpring
         </span>
-        <span className={`text-[10px] font-semibold text-gray-400 ${isZh ? '' : 'uppercase'} tracking-widest`}>
+        <span className={`hidden sm:block text-[10px] font-semibold text-gray-400 ${isZh ? '' : 'uppercase'} tracking-widest`}>
           {isZh ? '全球加密情報' : 'Global Crypto Intelligence'}
         </span>
       </div>

@@ -51,10 +51,10 @@ export function Header({ dict, locale }: HeaderProps) {
     <header className="bg-[#1a1a2e] sticky top-0 z-50">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-5 flex items-center justify-between h-14 sm:h-16">
         {/* Logo */}
-        <LogoFull size={32} locale={locale} />
+        <LogoFull size={36} locale={locale} />
 
         {/* Desktop Navigation */}
-        <nav className="hidden md:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1">
           {dict.nav.map((item, i) => {
             const routes = ['', 'flashnews', 'analysis', 'trending', 'market', 'about'];
             const href = i === 0 ? `/${locale}` : `/${locale}/${routes[i]}`;
@@ -65,7 +65,7 @@ export function Header({ dict, locale }: HeaderProps) {
               <Link
                 key={item}
                 href={href}
-                className={`px-4 py-2 rounded-md text-sm no-underline transition-colors ${
+                className={`px-2 xl:px-4 py-2 rounded-md text-base whitespace-nowrap no-underline transition-colors ${
                   isActive
                     ? 'font-bold text-[#0066FF]'
                     : 'font-medium text-gray-300 hover:text-white hover:bg-white/5'
@@ -86,7 +86,7 @@ export function Header({ dict, locale }: HeaderProps) {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(searchQuery); }}
-              className="w-[140px] md:w-[200px] py-2 pl-9 pr-3 rounded-lg bg-white/10 border border-white/10 text-sm text-gray-200 outline-none focus:border-[#0066FF]/50 focus:bg-white/15 placeholder-gray-500"
+              className="w-[140px] xl:w-[200px] py-2 pl-9 pr-3 rounded-lg bg-white/10 border border-white/10 text-sm text-gray-200 outline-none focus:border-[#0066FF]/50 focus:bg-white/15 placeholder-gray-500"
             />
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-500 pointer-events-none">
               &#x1F50D;
@@ -135,7 +135,7 @@ export function Header({ dict, locale }: HeaderProps) {
           {/* Mobile hamburger */}
           <button
             onClick={() => setMenuOpen(!menuOpen)}
-            className="md:hidden flex flex-col gap-1 p-2 rounded-md hover:bg-white/10 transition-colors"
+            className="lg:hidden flex flex-col gap-1 p-2 rounded-md hover:bg-white/10 transition-colors"
             aria-label="Toggle menu"
           >
             <span className={`block w-5 h-0.5 bg-gray-300 transition-transform ${menuOpen ? 'rotate-45 translate-y-1.5' : ''}`} />
@@ -147,7 +147,7 @@ export function Header({ dict, locale }: HeaderProps) {
 
       {/* Mobile menu dropdown */}
       {menuOpen && (
-        <div className="md:hidden border-t border-white/10 bg-[#1a1a2e] px-4 pb-4">
+        <div className="lg:hidden border-t border-white/10 bg-[#1a1a2e] px-4 pb-4">
           <nav className="flex flex-col gap-1 pt-2">
             {dict.nav.map((item, i) => {
               const routes = ['', 'flashnews', 'analysis', 'trending', 'market', 'about'];
@@ -160,7 +160,7 @@ export function Header({ dict, locale }: HeaderProps) {
                   key={item}
                   href={href}
                   onClick={() => setMenuOpen(false)}
-                  className={`px-4 py-2.5 rounded-md text-sm no-underline transition-colors ${
+                  className={`px-4 py-2.5 rounded-md text-base no-underline transition-colors ${
                     isActive
                       ? 'font-bold text-[#0066FF] bg-white/5'
                       : 'font-medium text-gray-300 hover:text-white hover:bg-white/5'

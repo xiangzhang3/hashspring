@@ -81,3 +81,5 @@ body {
   line-height: 1.6;
   color: var(--text-secondary);
 }
+
+.article-body.flash-reading > p:not(:last-child) { margin-bottom: 1.5rem; }
