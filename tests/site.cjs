@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'), http=require('node:http'),{spawn}=require('node:child_process');
-const row={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8',pub_date:'2026-08-02T00:00:00Z',description:'Historical description.',source:'Test',category:'BTC'};
+const row={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8',pub_date:new Date().toISOString(),title_en:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',lang:'en',description:'Historical description.',source:'Test',category:'BTC'};
 let posts=0;
 const db=http.createServer((req,res)=>{
  res.setHeader('Content-Type','application/json');
@@ -31,6 +31,14 @@ db.listen(34722,'127.0.0.1',async()=>{
    assert(html.includes(item.title.slice(0,7)),slug);
    assert(!html.includes('Article Not Found'));
  }
+ const daily=await (await fetch(host+'/en/daily')).text();
+ assert(daily.includes('Coldcard exploit')&&daily.includes('/en/feed.xml'));
+ const news=await (await fetch(host+'/news-sitemap.xml')).text();
+ assert(news.includes('<news:language>en')&&!news.includes('<news:language>zh'));
+ assert.equal((await fetch(host+'/api/newsletter',{method:'POST'})).status,410);
+ assert((await (await fetch(host+'/sitemap-archive/en-index.xml')).text()).includes('/en-flash-0.xml'));
+ const detail=await (await fetch(host+'/en/flash/'+slugs[0])).text();
+ assert(!detail.includes('| HashSpring | HashSpring'));
  const index=await (await fetch(host+'/sitemap-archive/index.xml')).text();
  assert.equal(index.split('<sitemap>').length-1,35);
  const chunk=await (await fetch(host+'/sitemap-archive/flash-0.xml')).text();

@@ -85,30 +85,30 @@ function getSourceLabel(article: Article, locale: Locale): string {
   return locale === 'en' ? 'HashSpring' : 'HashSpring 编辑部';
 }
 
-export async function generateMetadata({ params }: { params: { locale: string } }) {
+export async function generateMetadata({ params, searchParams }: { params: { locale: string }; searchParams: {page?:string} }) {
   const locale = params.locale as Locale;
   const isEn = locale === 'en';
   const store = await probeAnalysisStore();
   if (store === 'unavailable') noStore();
-  const title = isEn
-    ? 'Bitcoin & Crypto Market Cycle Analysis 2025-2026 | Expert Research — HashSpring'
-    : '比特币与加密市场周期分析 2025-2026 | 专家深度研究 — HashSpring';
-  const description = isEn
-    ? 'Complete Bitcoin market cycle analysis for 2025-2026. MVRV Z-Score, halving cycle timeline, institutional adoption trends, and altcoin research — expert-grade crypto intelligence.'
-    : '2025-2026年比特币市场周期完整分析：MVRV Z-Score、减半周期时间线、机构采用趋势与山寨币研究。专业级加密市场情报。';
+  const n = Math.max(1,parseInt(searchParams.page || '1',10)||1);
+  const suffix = n>1 ? '?page='+n : '';
+  const heading = isEn ? 'Crypto Market Analysis' : locale==='zh' ? '加密市場深度分析' : 'Pagsusuri sa Merkado ng Crypto';
+  const title = heading + (n>1 ? ' · '+n : '') + ' | HashSpring';
+  const description = isEn ? 'Explore research on Bitcoin, DeFi, on-chain activity and digital asset regulation.'
+    : locale==='zh' ? '探索比特幣、去中心化金融、鏈上數據及數位資產監管的研究。' : 'Basahin ang pagsusuri sa Bitcoin, DeFi at mga patakaran sa digital asset.';
+  const pageUrl = (lang:string) => 'https://www.hashspring.com/'+lang+'/analysis'+suffix;
 
   return {
-    title,
-    description,
+    title, description,
     alternates: {
-      canonical: `https://www.hashspring.com/${locale}/analysis`,
-      languages: { en: '/en/analysis', zh: '/zh/analysis', fil: '/fil/analysis', 'x-default': '/en/analysis' } as Record<string, string> as Record<string, string>,
+      canonical: pageUrl(locale),
+      languages: { en:pageUrl('en'),zh:pageUrl('zh'),fil:pageUrl('fil'),'x-default':pageUrl('en') },
     },
     openGraph: {
       title,
       description,
       type: 'website',
-      url: `https://www.hashspring.com/${locale}/analysis`,
+      url: pageUrl(locale),
       siteName: 'HashSpring',
     },
     robots: store === 'unavailable' ? NOINDEX_ROBOTS : { index: true, follow: true },

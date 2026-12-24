@@ -84,13 +84,13 @@ export async function fetchRelatedArticles(currentId: number, limit = 5): Promis
 }
 
 const ARTICLE_SITEMAP_TTL_MS = 60 * 60 * 1000;
-let lastGoodArticleSitemap: { expires: number; rows: Array<{ slug: string; published_at: string }> } | null = null;
+let lastGoodArticleSitemap: { expires: number; rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }> } | null = null;
 
 export async function fetchArticleSitemapRows(
   limit = 2000,
-): Promise<{ rows: Array<{ slug: string; published_at: string }>; unavailable: boolean }> {
-  const result = await supabaseSelect<Array<{ slug: string; published_at: string }>>(
-    `articles?select=slug,published_at&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
+): Promise<{ rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }>; unavailable: boolean }> {
+  const result = await supabaseSelect<Array<{ slug: string; published_at: string; editorial_updated_at?: string }>>(
+    `articles?select=slug,published_at,editorial_updated_at&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
     { revalidate: 600 },
   );
   if (result.ok && Array.isArray(result.data)) {

@@ -16,7 +16,7 @@ export const revalidate = 0;
 
 type SitemapPage = {
   url: string;
-  lastmod: string;
+  lastmod?: string;
   priority: string;
   changefreq: string;
 };
@@ -36,6 +36,7 @@ export async function GET() {
 
   const staticPages = [
     { path: '', priority: '1.0', changefreq: 'hourly' },
+    { path: '/daily', priority: '0.8', changefreq: 'hourly' },
     { path: '/flashnews', priority: '0.9', changefreq: 'hourly' },
     { path: '/market', priority: '0.8', changefreq: 'daily' },
     { path: '/analysis', priority: '0.8', changefreq: 'daily' },
@@ -47,7 +48,7 @@ export async function GET() {
     for (const page of staticPages) {
       pages.push({
         url: `${SITE_URL}/${locale}${page.path}`,
-        lastmod: today(),
+
         priority: page.priority,
         changefreq: page.changefreq,
       });
@@ -62,7 +63,7 @@ export async function GET() {
     for (const cat of categories) {
       pages.push({
         url: `${SITE_URL}/${locale}/category/${cat}`,
-        lastmod: today(),
+
         priority: '0.6',
         changefreq: 'daily',
       });
@@ -89,7 +90,7 @@ export async function GET() {
       for (const locale of SITE_LOCALES) {
         pages.push({
           url: flashDetailUrl(locale, item.id),
-          lastmod: today(),
+
           priority: '0.7',
           changefreq: 'weekly',
         });
@@ -104,7 +105,7 @@ export async function GET() {
     return unavailableResponse('sitemap');
   }
   for (const row of articles.rows) {
-    const lastmod = isoDate(row.published_at);
+    const lastmod = isoDate(row.editorial_updated_at || row.published_at);
     for (const locale of SITE_LOCALES) {
       pages.push({
         url: analysisDetailUrl(locale, row.slug),
@@ -119,7 +120,7 @@ export async function GET() {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.map((p) => `  <url>
     <loc>${escapeXml(p.url)}</loc>
-    <lastmod>${p.lastmod}</lastmod>
+    ${p.lastmod ? '<lastmod>'+p.lastmod+'</lastmod>' : ''}
     <changefreq>${p.changefreq}</changefreq>
     <priority>${p.priority}</priority>
   </url>`).join('\n')}

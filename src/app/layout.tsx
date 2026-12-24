@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://www.hashspring.com'),
   title: {
     default: 'HashSpring — Real-Time Crypto News, Bitcoin Analysis & Market Intelligence',
-    template: '%s | HashSpring',
+    template: '%s',
   },
   description:
     'Stay ahead with HashSpring: real-time crypto flash news, Bitcoin cycle analysis, DeFi insights, and market data. Breaking blockchain updates delivered in English & Chinese.',
@@ -21,19 +21,11 @@ export const metadata: Metadata = {
     icon: '/favicon.ico',
     apple: '/icon-192.png',
   },
-  alternates: {
-    canonical: 'https://www.hashspring.com',
-    languages: {
-      'en': 'https://www.hashspring.com/en',
-      'zh': 'https://www.hashspring.com/zh',
-      'fil': 'https://www.hashspring.com/fil',
-    } as Record<string, string>,
-  },
   openGraph: {
     type: 'website',
     siteName: 'HashSpring',
     title: 'HashSpring — Real-Time Crypto News & Bitcoin Analysis',
-    description: 'Breaking crypto news, Bitcoin market cycle analysis, and DeFi intelligence. Updated every minute.',
+    description: 'Breaking crypto news, Bitcoin market cycle analysis, and DeFi intelligence.',
     images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: 'HashSpring — Crypto Intelligence Platform' }],
     locale: 'en_US',
     alternateLocale: ['zh_TW', 'fil_PH'],

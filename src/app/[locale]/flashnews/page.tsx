@@ -11,7 +11,7 @@ export async function generateMetadata({ params }: { params: { locale: string } 
   const dict = await getDictionary(locale);
   const description = locale === 'en'
     ? 'Real-time crypto flash news, breaking updates, and market-moving events.'
-    : '即時加密貨幣快訊、突發新聞，以及影響市場的重大事件。';
+    : locale==='fil' ? 'Mga pinakabagong balita sa crypto at mahahalagang kaganapan sa merkado.' : '即時加密貨幣快訊、突發新聞，以及影響市場的重大事件。';
   return {
     title: `${dict.nav[1]} | HashSpring`,
     description,
@@ -60,7 +60,7 @@ export default async function FlashNewsPage({ params }: { params: { locale: stri
             url: `https://www.hashspring.com/${locale}/flashnews`,
             description: isEn
               ? 'Real-time crypto flash news, breaking updates, and market-moving events.'
-              : '即時加密貨幣快訊、突發新聞，以及影響市場的重大事件。',
+              : locale==='fil' ? 'Mga pinakabagong balita sa crypto at mahahalagang kaganapan sa merkado.' : '即時加密貨幣快訊、突發新聞，以及影響市場的重大事件。',
             isPartOf: { '@type': 'WebSite', name: 'HashSpring', url: 'https://www.hashspring.com' },
           }),
         }}

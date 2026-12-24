@@ -1,5 +1,6 @@
 'use client';
 
+import { DailyLinks } from '@/components/DailyLinks';
 import { useState, useEffect } from 'react';
 import type { Locale, Dictionary } from '@/lib/i18n';
 import type { FlashItem } from '@/components/FlashFeed';
@@ -371,6 +372,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
                 </span>
               </div>
 
+              {summaryParagraphs.length===1 && <p className="mb-3 text-xs text-gray-500">{isEn?'Brief update · See the source for further details.':locale==='zh'?'簡訊 · 更多細節請參閱原始報導。':'Maikling balita · Basahin ang orihinal na ulat.'}</p>}
               {/* 正文渲染 — 支持 Markdown 格式 */}
               {summaryLoading ? (
                 <div className="space-y-3 animate-pulse">
@@ -693,12 +695,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
             <LBankAd300x250 label={dict.adLabel} locale={locale} />
             <MarketWidget dict={dict} />
             <MarketHeatmap locale={locale} />
-            <div className="bg-white dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 rounded-lg p-5">
-              <h3 className="text-base font-bold mb-1">{dict.sectionNewsletter}</h3>
-              <p className="text-[13px] text-gray-500 leading-relaxed mb-4">{dict.newsletterDesc}</p>
-              <input placeholder={dict.emailPh} className="w-full px-3 py-2.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-900 text-sm mb-2 outline-none focus:border-[#0066FF]" />
-              <button className="w-full px-4 py-2.5 rounded-lg bg-[#0066FF] text-white text-sm font-bold hover:bg-[#0055DD]">{dict.subscribeCta}</button>
-            </div>
+            <DailyLinks locale={locale} />
           </div>
         </aside>
       </div>

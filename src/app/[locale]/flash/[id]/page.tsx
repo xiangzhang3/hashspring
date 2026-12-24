@@ -27,12 +27,13 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const source = article?.source || 'HashSpring';
 
   return {
-    title,
+    title: title + ' | HashSpring',
     description,
     keywords: [category, 'crypto', 'blockchain', 'news', source].filter(Boolean),
     alternates: {
       canonical: pageUrl,
       languages: {
+        'x-default': flashDetailUrl('en',canonicalSlug),
         en: `/en/flash/${canonicalSlug}`,
         zh: `/zh/flash/${canonicalSlug}`,
         fil: `/fil/flash/${canonicalSlug}`,

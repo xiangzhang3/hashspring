@@ -869,7 +869,7 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
 
       // 文章正文：优先原文 description → fallback AI body → 最后拼接 analysis + comment
       // 用户要求：所有内容按原文收集，取消 AI 文章缩写
-      let body = sanitizeBody((locale === 'zh' ? row.description_zh || row.body_zh : locale === 'fil' ? row.description_fil || row.body_fil : row.description_en || row.body_en) || row.description || '');
+      let body = sanitizeBody((locale === 'zh' ? row.body_zh || row.description_zh : locale === 'fil' ? row.body_fil || row.description_fil : row.body_en || row.description_en) || row.description || '');
       if (!body) {
         body = locale === 'zh'
           ? (row.body_zh || row.body_en || '')
@@ -984,7 +984,7 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
     const titleForSlug = row.title_en || row.title || '';
     const seoSlug = generateSeoSlug(titleForSlug, row.content_hash);
 
-    let body = sanitizeBody((locale === 'zh' ? row.description_zh || row.body_zh : locale === 'fil' ? row.description_fil || row.body_fil : row.description_en || row.body_en) || row.description || '');
+    let body = sanitizeBody((locale === 'zh' ? row.body_zh || row.description_zh : locale === 'fil' ? row.body_fil || row.description_fil : row.body_en || row.description_en) || row.description || '');
     if (!body) {
       body = locale === 'zh'
         ? (row.body_zh || row.body_en || '')

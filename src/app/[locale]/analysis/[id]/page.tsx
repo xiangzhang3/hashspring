@@ -115,10 +115,10 @@ export async function generateMetadata({ params }: { params: { locale: string; i
 
   const localizedArticle = await localizeArticleDetail(article, locale);
 
-  const seoTitle = `${localizedArticle.title} — Expert Crypto Analysis | HashSpring`;
+  const seoTitle = localizedArticle.title + ' | HashSpring';
   const rawDesc = localizedArticle.excerpt || localizedArticle.title;
-  const seoDesc = rawDesc.length > 120 ? rawDesc.slice(0, 155) + '...' : `${rawDesc} — In-depth research and analysis from HashSpring.`;
-  const canonicalUrl = `https://www.hashspring.com/${params.locale}/analysis/${params.id}`;
+  const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
+  const canonicalUrl = analysisDetailUrl(locale,article.slug);
   const ogImage = article.cover_image || `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`;
 
   return {
@@ -128,10 +128,10 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     alternates: {
       canonical: canonicalUrl,
       languages: {
-        en: `/en/analysis/${params.id}`,
-        zh: `/zh/analysis/${params.id}`,
-        fil: `/fil/analysis/${params.id}`,
-        'x-default': `/en/analysis/${params.id}`,
+        en: `/en/analysis/${encodeURIComponent(article.slug)}`,
+        zh: `/zh/analysis/${encodeURIComponent(article.slug)}`,
+        fil: `/fil/analysis/${encodeURIComponent(article.slug)}`,
+        'x-default': `/en/analysis/${encodeURIComponent(article.slug)}`,
       } as Record<string, string>,
     },
     openGraph: {
@@ -226,7 +226,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
               '@id': `https://www.hashspring.com/${locale}/analysis/${localizedArticle.slug}`,
             },
             url: `https://www.hashspring.com/${locale}/analysis/${localizedArticle.slug}`,
-            inLanguage: locale === 'zh' ? 'zh-Hans' : locale === 'fil' ? 'fil' : 'en',
+            inLanguage: locale === 'zh' ? 'zh-Hant' : locale === 'fil' ? 'fil' : 'en',
             articleSection: 'Crypto Analysis',
             wordCount: localizedArticle.char_count || undefined,
             image: localizedArticle.cover_image

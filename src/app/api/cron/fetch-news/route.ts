@@ -1,3 +1,4 @@
+import {makeBrief} from '@/lib/server/news-brief';
 import {generateSeoSlug} from '@/lib/seo';
 import { requestTranslation } from '@/lib/api/translation-provider';
 // Authenticated feed reconciliation every 15 minutes, overlapping by 26 hours.
@@ -50,6 +51,7 @@ function classifyCategory(title: string): string {
 }
 
 interface RssItem {
+  material: string;
   title: string;
   link: string;
   pubDate: string;
@@ -69,7 +71,8 @@ function parseRssXml(xml: string, sourceName: string, lang: 'en' | 'zh'): RssIte
     const pubDate = block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i)?.[1]?.trim() || '';
     const desc = decodeEntities(block.match(/<description[^>]*>([\s\S]*?)<\/description>/i)?.[1] || '').trim();
     if (title && /^https?:\/\//i.test(link)) {
-      items.push({ title: cleanTitle(title), link, pubDate, description: desc.slice(0, 4000), source: sourceName, lang });
+      const material=decodeEntities(block.match(/<content:encoded[^>]*>([\s\S]*?)<\/content:encoded>/i)?.[1]||'').trim().slice(0,10000);
+      items.push({ material, title: cleanTitle(title), link, pubDate, description: desc.slice(0, 4000), source: sourceName, lang });
     }
   }
   return items;
@@ -370,6 +373,22 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Persist notifications first. Enrichment failures must not drop a published item.
+    let enriched=0;
+    if(OPENAI_KEY && saved.length){
+      const materials=new Map(toPublish.map(i=>[contentHash(i.title,i.source),i.material]));
+      const candidates=saved.slice().sort((a,b)=>(materials.get(b.content_hash)?.length||0)-(materials.get(a.content_hash)?.length||0)).slice(0,6);
+      for(let i=0;i<candidates.length && Date.now()-startTime<140000;i+=3){
+        await Promise.allSettled(candidates.slice(i,i+3).map(async item=>{
+          const brief=await makeBrief(item,materials.get(item.content_hash)||'');
+          if(!brief)return;
+          const qs=new URLSearchParams({content_hash:'eq.'+item.content_hash,body_zh:'is.null',body_en:'is.null',select:'content_hash'});
+          const res=await supabaseQuery('flash_news?'+qs,{method:'PATCH',headers:{Prefer:'return=representation'},body:JSON.stringify(brief),signal:AbortSignal.timeout(5000)});
+          if(res.ok && (await res.json()).length===1)enriched++;
+        }));
+      }
+      console.log('[CRON] Detailed briefs saved',enriched,'of',candidates.length);
+    }
     const elapsed = Date.now() - startTime;
     console.log(`[CRON] ✅ Published ${writeSuccess} items (${writeFail} failed) in ${elapsed}ms`);
 
@@ -380,7 +399,7 @@ export async function GET(request: NextRequest) {
       workerLastSeen: latestPubDate,
       fetched: allItems.length,
       new: newItems.length,
-      published: writeSuccess,
+      published: writeSuccess, enriched,
       failed: writeFail,
       indexNow: indexNowStatus,
       elapsed: `${elapsed}ms`,
