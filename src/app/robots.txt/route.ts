@@ -8,6 +8,7 @@ Allow: /
 Sitemap: https://www.hashspring.com/sitemap.xml
 Sitemap: https://www.hashspring.com/news-sitemap.xml
 Sitemap: https://www.hashspring.com/sitemap-archive/index.xml
+Sitemap: https://www.hashspring.com/sitemap/0.xml
 
 # Non-www is redirected to www via middleware — no separate sitemap needed
 # Host directive for clarity
