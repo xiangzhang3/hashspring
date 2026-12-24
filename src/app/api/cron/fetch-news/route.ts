@@ -81,6 +81,7 @@ function parseRssXml(xml: string, sourceName: string, lang: 'en' | 'zh'): RssIte
 async function fetchRssSource(url: string, name: string, lang: 'en' | 'zh'): Promise<RssItem[]> {
   try {
     const res = await fetch(url, {
+      cache:'no-store',
       headers: { 'User-Agent': 'HashSpring/1.0', 'Accept': 'application/rss+xml, application/xml, text/xml' },
       signal: AbortSignal.timeout(10000),
     });
@@ -133,6 +134,7 @@ async function translateTitles(titles: string[], targetLang: 'zh' | 'en'): Promi
 async function supabaseQuery(path: string, options: RequestInit = {}): Promise<Response> {
   return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
     ...options,
+    cache:'no-store',
     headers: {
       'apikey': SUPABASE_KEY,
       'Authorization': `Bearer ${SUPABASE_KEY}`,
@@ -240,16 +242,6 @@ export async function GET(request: NextRequest) {
     });
 
     console.log(`[CRON] ${newItems.length} new items (${recentItems.length - newItems.length} already exist)`);
-
-    if (newItems.length === 0) {
-      return NextResponse.json({
-        success: true,
-        mode: 'cron-fallback',
-        message: 'No new content to publish',
-        checked: recentItems.length,
-        timestamp: new Date().toISOString(),
-      });
-    }
 
     const toPublish = newItems;
     const translateBatches = async (titles: string[], lang: 'zh' | 'en') => {
@@ -375,9 +367,21 @@ export async function GET(request: NextRequest) {
 
     // Persist notifications first. Enrichment failures must not drop a published item.
     let enriched=0;
-    if(OPENAI_KEY && saved.length){
-      const materials=new Map(toPublish.map(i=>[contentHash(i.title,i.source),i.material]));
+    if(OPENAI_KEY){
+      const materials=new Map(recentItems.map(i=>[contentHash(i.title,i.source),i.material]));
       const candidates=saved.slice().sort((a,b)=>(materials.get(b.content_hash)?.length||0)-(materials.get(a.content_hash)?.length||0)).slice(0,6);
+      if(candidates.length<6){
+        const qs=new URLSearchParams({select:'content_hash,title,description,link',source_type:'eq.rss',body_zh:'is.null',body_en:'is.null',pub_date:'gte.'+new Date(cutoff).toISOString(),order:'pub_date.desc',limit:'60'});
+        const response=await supabaseQuery('flash_news?'+qs,{signal:AbortSignal.timeout(5000)}).catch(()=>null);
+        const pending=response?.ok?await response.json().catch(()=>[]):[];
+        if(Array.isArray(pending)){
+          const start=Math.floor(startTime/900000)*6;
+          for(let j=0;j<pending.length && candidates.length<6;j++){
+            const row=pending[(start+j)%pending.length];
+            if(row.link && row.description && !candidates.some(r=>r.content_hash===row.content_hash))candidates.push(row);
+          }
+        }
+      }
       for(let i=0;i<candidates.length && Date.now()-startTime<140000;i+=3){
         await Promise.allSettled(candidates.slice(i,i+3).map(async item=>{
           const brief=await makeBrief(item,materials.get(item.content_hash)||'');
