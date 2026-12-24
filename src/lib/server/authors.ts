@@ -172,13 +172,24 @@ export async function fetchAuthorBySlug(rawSlug: string): Promise<AuthorLookup> 
   return author ? { status: 'ok', author } : { status: 'missing' };
 }
 
-function authorFilter(queryNames: string[]): string {
+function authorSearchParams(queryNames: string[], limit: number, offset: number): URLSearchParams {
   const unique = Array.from(new Set(queryNames.map((name) => name.trim()).filter(Boolean)));
+  const params = new URLSearchParams({
+    select: LIST_SELECT,
+    category: 'eq.analysis',
+    is_published: 'eq.true',
+    order: 'published_at.desc',
+    limit: String(limit),
+    offset: String(offset),
+  });
+
   if (unique.length === 1) {
-    return `author=eq.${encodeURIComponent(quoteFilterValue(unique[0]))}`;
+    params.set('author', `eq.${unique[0]}`);
+  } else if (unique.length > 1) {
+    params.set('or', `(${unique.map((name) => `author.eq.${quoteFilterValue(name)}`).join(',')})`);
   }
-  const clauses = unique.map((name) => `author.eq.${quoteFilterValue(name)}`).join(',');
-  return `or=${encodeURIComponent(`(${clauses})`)}`;
+
+  return params;
 }
 
 export async function fetchAuthorArticles(
@@ -190,10 +201,7 @@ export async function fetchAuthorArticles(
   if (!queryNames.length || !queryNames[0]) return { articles: [], unavailable: false };
 
   const result = await supabaseSelect<ArticleRecord[]>(
-    `articles?select=${LIST_SELECT}` +
-      `&${authorFilter(queryNames)}` +
-      `&category=eq.analysis&is_published=eq.true` +
-      `&order=published_at.desc&limit=${limit}&offset=${offset}`,
+    `articles?${authorSearchParams(queryNames, limit, offset).toString()}`,
     { revalidate: 120 },
   );
 

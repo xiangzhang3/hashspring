@@ -125,7 +125,7 @@ const articles = [
 
 function parseEq(value) {
   if (!value) return '';
-  const decoded = decodeURIComponent(value);
+  const decoded = decodeURIComponent(String(value).replace(/\+/g, ' '));
   return decoded.startsWith('eq.') ? decoded.slice(3).replace(/^"|"$/g, '') : decoded;
 }
 
