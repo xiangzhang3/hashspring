@@ -3,7 +3,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {createHash} from 'node:crypto';
 import {requestTranslation} from '@/lib/api/translation-provider';
 import {parseCommand,validateCopy} from '@/lib/editor';
-import {stripContributorPrefixFromText} from '@/lib/authors';
+import {editorialNames,displayAuthorName,stripContributorPrefixFromText} from '@/lib/authors';
 import {generateSeoSlug} from '@/lib/seo';
 import {revalidatePath} from 'next/cache';
 
@@ -26,9 +26,9 @@ export async function POST(req:NextRequest){
       const offset=Number(input.offset)||0;
       if(!Number.isSafeInteger(offset)||offset<0) return fail('页码无效');
       const state=input.action==='queue'?'is_published=eq.false&tags=cs.{editor-review}':'is_published=eq.true';
-      const r=await fetch(base+'articles?select=slug,title,source_url,content,content_en,published_at,editorial_updated_at,is_published&category=eq.analysis&'+state+'&order=published_at.desc,slug.asc&limit=10&offset='+offset,{headers,cache:'no-store'});
+      const r=await fetch(base+'articles?select=slug,author,title,source_url,content,content_en,published_at,editorial_updated_at,is_published&category=eq.analysis&'+state+'&order=published_at.desc,slug.asc&limit=10&offset='+offset,{headers,cache:'no-store'});
       if(!r.ok)return fail('历史读取失败',502);
-      return NextResponse.json(await r.json(),{headers:{'Cache-Control':'no-store'}});
+      return NextResponse.json((await r.json()).map((row:{author:string})=>({...row,author:displayAuthorName(row.author)})),{headers:{'Cache-Control':'no-store'}});
     }
     const {kind,material}=parseCommand(input.text);
     const source=String(input.source||'').trim();
@@ -74,6 +74,8 @@ export async function POST(req:NextRequest){
     }
     const hash=digest(kind+'|'+material.replace(/\s+/g,' '));
     const flash=kind==='快讯';
+    const author=flash?'HashSpring':input.author??'HashSpring';
+    if(!editorialNames.includes(author))return fail('请选择有效的发布署名');
     const slug='hs-'+hash.slice(0,24);
     const now=new Date().toISOString();
     const record=flash?{
@@ -81,7 +83,7 @@ export async function POST(req:NextRequest){
       description:storedCopy.content,description_en:storedCopy.content_en,description_zh:storedCopy.content,
       body_en:storedCopy.content_en,body_zh:storedCopy.content,source:'HashSpring',source_type:'editorial',
       category:'Crypto',level:'blue',link:source,lang:'zh',pub_date:now
-    }:{...storedCopy,slug,category:'analysis',author:'HashSpring',source:'HashSpring',source_url:source,
+    }:{...storedCopy,slug,category:'analysis',author,source:'HashSpring',source_url:source,
       tags:[kind],locale:'zh',excerpt:storedCopy.content.slice(0,160),excerpt_en:storedCopy.content_en.slice(0,250),
       published_at:now,is_published:true,char_count:storedCopy.content.length,read_time:Math.ceil(storedCopy.content.length/500)};
     const table=flash?'flash_news':'articles';

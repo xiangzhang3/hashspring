@@ -1,11 +1,14 @@
 const assert=require('node:assert/strict'), http=require('node:http'),{spawn}=require('node:child_process');
 const row={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8',pub_date:new Date().toISOString(),title_en:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',lang:'en',description:'Historical description.',source:'Test',category:'BTC'};
-let posts=0;
+let posts=0,lastWrite;
 const db=http.createServer((req,res)=>{
  res.setHeader('Content-Type','application/json');
  if(req.method==='POST'){
    posts++;
-   res.end(req.url.includes('rpc/revise_analysis')?'true':'[{}]');
+   let body='';
+   req.on('data',part=>body+=part);
+   req.on('end',()=>{lastWrite=JSON.parse(body);
+   res.end(req.url.includes('rpc/revise_analysis')?'true':'[{}]');});
    return;
  }
  const flash=req.url.startsWith('/rest/v1/flash_news');
@@ -42,7 +45,8 @@ db.listen(34722,'127.0.0.1',async()=>{
  const index=await (await fetch(host+'/sitemap-archive/index.xml')).text();
  assert.equal(index.split('<sitemap>').length-1,35);
  const chunk=await (await fetch(host+'/sitemap-archive/flash-0.xml')).text();
- assert(chunk.includes('consol-5de13ed8'));
+ const main=await (await fetch(host+'/sitemap.xml')).text();
+ assert(main.includes('consol-5de13ed8') && !chunk.includes('consol-5de13ed8'), 'recent URLs belong only in the main sitemap');
  assert.equal((await fetch(host+'/api/admin/editor',{method:'POST'})).status,401);
  assert.equal((await fetch(host+'/api/cron/fetch-news?manual=1')).status,401);
  const copy={title:'本地審核',title_en:'Local review',content:'本地測試內容'.repeat(100),content_en:'Local review only. '.repeat(80)};
@@ -50,10 +54,12 @@ db.listen(34722,'127.0.0.1',async()=>{
  assert.equal((await editor('草稿')).status,400);
  assert.equal((await editor('新闻',{reviewed:false})).status,400);
  assert.equal((await fetch(host+'/api/admin/editor',{method:'POST',headers:{Origin:'https://untrusted.invalid',Cookie:'hs_admin=local-fixture','Content-Type':'application/json'},body:'{}'})).status,403);
+ assert.equal((await editor('分析',{author:'Unknown'})).status,400);
  assert.equal(posts,0);
  for(const kind of ['快讯','新闻','分析']){
-   const result=await editor(kind);
+   const result=await editor(kind,kind==='分析'?{author:'Layla Noor'}:{});
    assert.equal(result.status,200,await result.text());
+   assert.equal(lastWrite.author,kind==='分析'?'Layla Noor':kind==='新闻'?'HashSpring':undefined);
  }
  assert.equal((await editor('分析',{original:{slug:'test'}})).status,200);
  assert.equal(posts,4);

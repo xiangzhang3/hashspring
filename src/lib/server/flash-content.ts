@@ -217,10 +217,10 @@ async function fetchFallbackBySlug(slug: string, locale: string): Promise<FlashL
   }
 }
 
-export async function fetchFlashList(locale: string, limit = 30): Promise<{ items: FlashItem[]; unavailable: boolean }> {
+export async function fetchFlashList(locale: string, limit = 30, revalidate = 0): Promise<{ items: FlashItem[]; unavailable: boolean }> {
   const result = await supabaseSelect<FlashRow[]>(
     `flash_news?select=${FLASH_SELECT}&order=pub_date.desc&limit=${limit}`,
-    { revalidate: 0 },
+    { revalidate },
   );
   if (result.ok && Array.isArray(result.data) && result.data.length > 0) {
     return { items: await localizeZhItems(result.data.map((row) => flashRowToItem(row, locale)), locale), unavailable: false };

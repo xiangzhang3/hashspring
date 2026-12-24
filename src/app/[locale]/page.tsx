@@ -55,7 +55,7 @@ async function fetchArticles(limit = 9): Promise<Article[]> {
 }
 
 async function fetchHomepageFlash(locale: Locale, limit = 30): Promise<FlashItem[]> {
-  const { items } = await fetchFlashList(locale, limit);
+  const { items } = await fetchFlashList(locale, limit, revalidate);
   return items;
 }
 

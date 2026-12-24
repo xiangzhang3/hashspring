@@ -7,7 +7,7 @@ import { localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAuthorArticles, fetchAuthorBySlug } from '@/lib/server/authors';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
-import { authorSlug, authorUrl } from '@/lib/authors';
+import { authorBio, authorSlug, authorUrl } from '@/lib/authors';
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 
 export const dynamic = 'force-dynamic';
@@ -237,6 +237,7 @@ export default async function AuthorPage({
           <header className="mb-8 border-b border-[var(--border-color)] pb-6">
             <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-blue-500">{t.author}</div>
             <h1 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)] md:text-[2.5rem]">{author.name}</h1>
+            {authorBio(author.name, locale) && <p className="mt-2 text-sm">{authorBio(author.name, locale)}</p>}
             <p className="mt-3 max-w-3xl text-sm leading-7 text-[var(--text-secondary)]">{t.newestFirst}</p>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:max-w-md">
               <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-3">

@@ -1,3 +1,36 @@
+// Keep historical author URLs even when the editorial pen name changes.
+const profiles = [
+  { key: 'atlas', name: 'Ethan Tan', zh: '新加坡 · 全球行情與金融市場', en: 'Singapore · Global markets and finance', fil: 'Singapore · Pandaigdigang merkado at pananalapi' },
+  { key: 'nova', name: 'Chloe Chan', zh: '香港 · AI、Web3 與科技創新', en: 'Hong Kong · AI, Web3 and innovation', fil: 'Hong Kong · AI, Web3 at inobasyon' },
+  { key: 'ryan', name: 'Narin Chai', zh: '曼谷 · 交易所與商業競爭', en: 'Bangkok · Exchanges and competition', fil: 'Bangkok · Mga palitan at kompetisyon' },
+  { key: 'iris', name: 'Layla Noor', zh: '迪拜 · 宏觀經濟與中東金融', en: 'Dubai · Macroeconomics and Middle Eastern finance', fil: 'Dubai · Makroekonomiks at pananalapi sa Gitnang Silangan' },
+  { key: 'leo', name: 'Min-jun Kim', zh: '首爾 · 鏈上數據與韓國市場', en: 'Seoul · On-chain data and Korean markets', fil: 'Seoul · Datos sa blockchain at merkado ng Korea' },
+  { key: 'hashspring-research', name: 'HashSpring Research', zh: '東京 · 行業研究與深度報告', en: 'Tokyo · Industry research and in-depth reports', fil: 'Tokyo · Pananaliksik sa industriya at malalim na pag-uulat' },
+];
+
+export const editorialNames = ["HashSpring", ...profiles.map(p => p.name)];
+
+function profileFor(value: string) {
+  const key = value.toLowerCase();
+  return profiles.find(p => p.key === key || p.name.toLowerCase() === key);
+}
+
+export function authorBio(name: string, locale: string) {
+  const p = profileFor(name);
+  if (!p) return '';
+  const lang = locale === 'zh' || locale === 'fil' ? locale : 'en';
+  if (p.key === 'hashspring-research') return p[lang];
+  const label = { zh: 'AI 輔助專欄筆名', en: 'AI-assisted column · pen name', fil: 'Sagisag-panulat para sa kolum na tinutulungan ng AI' };
+  return p[lang] + ' · ' + label[lang];
+}
+
+export function stripContributorPrefixFromLine(line: string | null | undefined): string {
+  const clean = stripPrefix(line);
+  if (clean === line && !/[|｜]/.test(clean)) return clean;
+  return clean.replace(/^(\s*)([a-z]+)(?=\s*(?:[|｜]|$))/i,
+    (original, space, alias) => space + (profileFor(alias)?.name || alias));
+}
+
 const CONTRIBUTING_PREFIX = /^hashspring特约作者\s*/i;
 
 const ENGLISH_BYLINE_PREFIXES = [
@@ -11,7 +44,7 @@ export function normalizeAuthorName(name: string | null | undefined): string {
 }
 
 /** Strip HashSpring contributor prefixes from a single byline line, keeping the author name and any region/time. */
-export function stripContributorPrefixFromLine(line: string | null | undefined): string {
+function stripPrefix(line: string | null | undefined): string {
   const original = line || '';
   const leading = original.match(/^\s*/)?.[0] || '';
   let rest = original.slice(leading.length);
@@ -121,7 +154,7 @@ export function displayAuthorName(name: string | null | undefined): string {
   const normalized = normalizeAuthorName(name);
   if (!normalized) return '';
   const stripped = normalizeAuthorName(stripContributorPrefixFromLine(normalized));
-  return stripped || normalized;
+  return profileFor(stripped)?.name || stripped || normalized;
 }
 
 export function withPublicArticleDisplay<
@@ -180,7 +213,7 @@ export function authorSlug(name: string | null | undefined): string {
   if (!normalized) return '';
 
   const display = displayAuthorName(normalized);
-  const source = display || normalized;
+  const source = profileFor(display)?.key || display || normalized;
   const ascii = slugifyAscii(source);
   if (ascii) return ascii;
   return `author-${shortHash(normalized)}`;

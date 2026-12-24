@@ -22,30 +22,37 @@ const {
   rewriteFirstPublishedFooterLine,
 } = loadAuthors();
 
+for (const [alias, name] of Object.entries({Atlas:'Ethan Tan', Nova:'Chloe Chan', Ryan:'Narin Chai', Iris:'Layla Noor', Leo:'Min-jun Kim'})) {
+  assert.equal(displayAuthorName('hashspring特约作者' + alias), name);
+  assert.equal(authorSlug(name), alias.toLowerCase());
+  assert.equal(displayAuthorName(name), name);
+}
+assert.equal(stripContributorPrefixFromText('Atlas launches a new fund'), 'Atlas launches a new fund');
+assert.equal(displayAuthorName('Ryan Smith'), 'Ryan Smith');
 assert.equal(authorSlug('hashspring特约作者Atlas'), 'atlas');
 assert.equal(authorSlug('Atlas'), 'atlas');
 assert.equal(authorSlug('Micah Zimmerman'), 'micah-zimmerman');
 assert.equal(authorSlug('HashSpring Research'), 'hashspring-research');
 assert.equal(authorSlug('鸵鸟区块链').startsWith('author-'), true);
-assert.equal(displayAuthorName('hashspring特约作者Atlas'), 'Atlas');
-assert.equal(displayAuthorName('Atlas'), 'Atlas');
+assert.equal(displayAuthorName('hashspring特约作者Atlas'), 'Ethan Tan');
+assert.equal(displayAuthorName('Atlas'), 'Ethan Tan');
 assert.equal(displayAuthorName('Micah Zimmerman'), 'Micah Zimmerman');
-assert.equal(stripContributorPrefixFromLine('hashspring特约作者Atlas｜新加坡｜当地时间 2026-12-24 19:00'), 'Atlas｜新加坡｜当地时间 2026-12-24 19:00');
-assert.equal(stripContributorPrefixFromLine('Hashspring Special Contributor Atlas｜Singapore｜Local Time 2026-12-24 19:00'), 'Atlas｜Singapore｜Local Time 2026-12-24 19:00');
-assert.equal(stripContributorPrefixFromLine('hashspring Special Contributor Leo | Seoul | Local Time 2026-12-24 20:00'), 'Leo | Seoul | Local Time 2026-12-24 20:00');
-assert.equal(stripContributorPrefixFromLine('Special Contributor Atlas for Hashspring | Singapore | Local Time 2026-12-24 19:00'), 'Atlas | Singapore | Local Time 2026-12-24 19:00');
-assert.equal(stripContributorPrefixFromLine('Special Contributor Iris for hashspring｜Dubai｜Local Time 2026-12-24 15:00'), 'Iris｜Dubai｜Local Time 2026-12-24 15:00');
-assert.equal(stripContributorPrefixFromLine('Special Contributor to hashspring Iris｜Dubai｜Local Time 2026-12-24 15:00'), 'Iris｜Dubai｜Local Time 2026-12-24 15:00');
-assert.equal(stripContributorPrefixFromLine('Special Contributor Leo from Hashspring | Seoul | Local Time 2026-12-24 20:00'), 'Leo | Seoul | Local Time 2026-12-24 20:00');
-assert.equal(stripContributorPrefixFromLine('hashspring Contributor Nova'), 'Nova');
+assert.equal(stripContributorPrefixFromLine('hashspring特约作者Atlas｜新加坡｜当地时间 2026-12-24 19:00'), 'Ethan Tan｜新加坡｜当地时间 2026-12-24 19:00');
+assert.equal(stripContributorPrefixFromLine('Hashspring Special Contributor Atlas｜Singapore｜Local Time 2026-12-24 19:00'), 'Ethan Tan｜Singapore｜Local Time 2026-12-24 19:00');
+assert.equal(stripContributorPrefixFromLine('hashspring Special Contributor Leo | Seoul | Local Time 2026-12-24 20:00'), 'Min-jun Kim | Seoul | Local Time 2026-12-24 20:00');
+assert.equal(stripContributorPrefixFromLine('Special Contributor Atlas for Hashspring | Singapore | Local Time 2026-12-24 19:00'), 'Ethan Tan | Singapore | Local Time 2026-12-24 19:00');
+assert.equal(stripContributorPrefixFromLine('Special Contributor Iris for hashspring｜Dubai｜Local Time 2026-12-24 15:00'), 'Layla Noor｜Dubai｜Local Time 2026-12-24 15:00');
+assert.equal(stripContributorPrefixFromLine('Special Contributor to hashspring Iris｜Dubai｜Local Time 2026-12-24 15:00'), 'Layla Noor｜Dubai｜Local Time 2026-12-24 15:00');
+assert.equal(stripContributorPrefixFromLine('Special Contributor Leo from Hashspring | Seoul | Local Time 2026-12-24 20:00'), 'Min-jun Kim | Seoul | Local Time 2026-12-24 20:00');
+assert.equal(stripContributorPrefixFromLine('hashspring Contributor Nova'), 'Chloe Chan');
 assert.equal(
   stripContributorPrefixFromLine('Gasoline was the largest contributor to the overall index decline.'),
   'Gasoline was the largest contributor to the overall index decline.',
 );
-assert.equal(stripContributorPrefixFromText('hashspring特约作者Atlas\n\n观点正文。\nHashSpring 于新加坡首发'), 'Atlas\n\n观点正文。\n于新加坡首发');
+assert.equal(stripContributorPrefixFromText('hashspring特约作者Atlas\n\n观点正文。\nHashSpring 于新加坡首发'), 'Ethan Tan\n\n观点正文。\n于新加坡首发');
 assert.equal(
   stripContributorPrefixFromHtml('<p>Hashspring Special Contributor Atlas</p><p>HashSpring first published in Singapore</p>'),
-  '<p>Atlas</p><p>first published in Singapore</p>',
+  '<p>Ethan Tan</p><p>first published in Singapore</p>',
 );
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于新加坡首发'), '于新加坡首发');
 assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于首尔首发'), '于首尔首发');
@@ -260,7 +267,7 @@ db.listen(34742, '127.0.0.1', async () => {
       const page = await fetch(host + `/${locale}/author/atlas`);
       assert.equal(page.status, 200, locale + ' atlas status');
       const html = await page.text();
-      assert(html.includes('Atlas'), locale + ' author name');
+      assert(html.includes('Ethan Tan'), locale + ' author name');
       assert(!html.includes('hashspring特约作者'), locale + ' hides contributor prefix');
       assert(!/special contributor/i.test(html), locale + ' hides English contributor prefix');
       assert(html.includes('bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas'), locale + ' newest article');
@@ -289,9 +296,9 @@ db.listen(34742, '127.0.0.1', async () => {
     assert.equal(article.status, 200);
     const articleHtml = await article.text();
     assert(articleHtml.includes('href="/zh/author/atlas"'), 'article byline links to author page');
-    assert(articleHtml.includes('Atlas'), 'byline keeps author name');
+    assert(articleHtml.includes('Ethan Tan'), 'byline keeps author name');
     assert(!articleHtml.includes('hashspring特约作者'), 'article page hides contributor prefix');
-    assert(articleHtml.includes('Atlas｜新加坡｜当地时间 2026-12-24 19:00'), 'article keeps region and time');
+    assert(articleHtml.includes('Ethan Tan｜新加坡｜当地时间 2026-12-24 19:00'), 'article keeps region and time');
     assert(articleHtml.includes('于新加坡首发'), 'article keeps first-published footer');
     assert(!articleHtml.includes('HashSpring 于新加坡首发'), 'article drops leading HashSpring from first-published footer');
     assert(articleHtml.includes('汽油是整体指数下降的最大贡献因素'), 'article argument stays intact');
@@ -303,7 +310,7 @@ db.listen(34742, '127.0.0.1', async () => {
     assert(!englishHtml.includes('hashspring特约作者'), 'english article hides Chinese prefix');
     assert(!/special contributor/i.test(englishHtml), 'english article hides translated prefix');
     assert(!/hashspring contributor/i.test(englishHtml), 'english article hides contributor label');
-    assert(englishHtml.includes('Atlas | Singapore | Local Time 2026-12-24 19:00') || englishHtml.includes('Atlas｜Singapore｜Local Time 2026-12-24 19:00'), 'english byline keeps region and time');
+    assert(englishHtml.includes('Ethan Tan | Singapore | Local Time 2026-12-24 19:00') || englishHtml.includes('Ethan Tan｜Singapore｜Local Time 2026-12-24 19:00'), 'english byline keeps region and time');
     assert(englishHtml.includes('first published in Singapore'), 'english article keeps first-published footer');
     assert(!englishHtml.includes('HashSpring first published in Singapore'), 'english article drops leading HashSpring from first-published footer');
     assert(englishHtml.includes('Gasoline was the largest contributor to the overall index decline.'), 'english argument keeps unrelated contributor wording');
@@ -326,7 +333,7 @@ db.listen(34742, '127.0.0.1', async () => {
     const feedZh = await fetch(host + '/zh/feed.xml');
     assert.equal(feedZh.status, 200);
     const feedZhXml = await feedZh.text();
-    assert(feedZhXml.includes('<dc:creator>Atlas</dc:creator>'), 'rss uses public author name');
+    assert(feedZhXml.includes('<dc:creator>Ethan Tan</dc:creator>'), 'rss uses public author name');
     assert(!feedZhXml.includes('hashspring特约作者'), 'rss hides contributor prefix');
     assert(feedZhXml.includes('于新加坡首发'), 'rss keeps first-published footer');
     assert(!feedZhXml.includes('HashSpring 于新加坡首发'), 'rss drops leading HashSpring from footer');
@@ -334,7 +341,7 @@ db.listen(34742, '127.0.0.1', async () => {
     const feedEn = await fetch(host + '/en/feed.xml');
     assert.equal(feedEn.status, 200);
     const feedEnXml = await feedEn.text();
-    assert(feedEnXml.includes('<dc:creator>Atlas</dc:creator>'), 'english rss uses public author name');
+    assert(feedEnXml.includes('<dc:creator>Ethan Tan</dc:creator>'), 'english rss uses public author name');
     assert(!feedEnXml.includes('hashspring特约作者'), 'english rss hides contributor prefix');
     assert(!/special contributor/i.test(feedEnXml), 'english rss hides translated prefix');
     assert(feedEnXml.includes('first published in Singapore'), 'english rss keeps first-published footer');
@@ -348,7 +355,7 @@ db.listen(34742, '127.0.0.1', async () => {
     assert.equal(apiList.status, 200);
     const apiListJson = await apiList.json();
     const apiAuthors = (apiListJson.articles || []).map((article) => article.author).join(' ');
-    assert(apiAuthors.includes('Atlas'), 'public articles API uses author name');
+    assert(apiAuthors.includes('Ethan Tan'), 'public articles API uses author name');
     assert(!apiAuthors.includes('hashspring特约作者'), 'public articles API hides contributor prefix');
 
     const apiArticle = await fetch(host + '/api/articles/bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas');
@@ -358,7 +365,7 @@ db.listen(34742, '127.0.0.1', async () => {
     assert(!String(apiArticleJson.content || '').includes('HashSpring 于新加坡首发'), 'article API drops leading HashSpring from footer');
     assert(String(apiArticleJson.content_html || '').includes('于新加坡首发'), 'article API html keeps first-published footer');
     assert(!String(apiArticleJson.content_html || '').includes('HashSpring 于新加坡首发'), 'article API html drops leading HashSpring from footer');
-    assert.equal(apiArticleJson.author, 'Atlas', 'article API keeps author name');
+    assert.equal(apiArticleJson.author, 'Ethan Tan', 'article API keeps author name');
 
     const filArticle = await fetch(host + '/fil/analysis/bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas');
     assert.equal(filArticle.status, 200);
@@ -373,7 +380,7 @@ db.listen(34742, '127.0.0.1', async () => {
     assert([200, 301, 302, 307, 308].includes(alias.status), 'alias author URL resolves');
     if (alias.status === 200) {
       const aliasHtml = await alias.text();
-      assert(aliasHtml.includes('Atlas'), 'alias page shows author');
+      assert(aliasHtml.includes('Ethan Tan'), 'alias page shows author');
       assert(!aliasHtml.includes('hashspring特约作者'), 'alias page hides contributor prefix');
       assert(aliasHtml.includes('/zh/author/atlas'), 'alias page canonicalizes to atlas');
     } else {
