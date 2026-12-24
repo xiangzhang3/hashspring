@@ -1,4 +1,5 @@
 import {SITE_URL,SITE_LOCALES,generateSeoSlug,escapeXml,flashDetailUrl,analysisDetailUrl} from '@/lib/seo';
+import {loadMainSitemapUrlSet} from '@/lib/server/main-sitemap';
 import {supabaseSelect,getSupabaseUrl,getSupabaseReadKeys} from '@/lib/server/supabase';
 import {unavailableResponse} from '@/lib/server/unavailable';
 export const dynamic='force-dynamic';
@@ -47,13 +48,18 @@ export async function GET(_:Request,{params:{file}}:{params:{file:string}}){
     const result=await supabaseSelect<Row[]>(path+'&'+translationFilter(match[1],localized?.[1])+'order=id.asc&limit=500&offset='+Number(match[2])*size,{revalidate:600});
     if(!result.ok)return unavailableResponse('sitemap');
     if(!result.data.length)return new Response(null,{status:404});
+    // Keep recent URLs in sitemap.xml and omit those same locs here so a URL
+    // is not listed in both the main sitemap and the archive.
+    const mainSitemap=await loadMainSitemapUrlSet();
+    if(mainSitemap.unavailable)return unavailableResponse('sitemap');
     const entries=result.data.flatMap(row=>{
       const slug=flash?generateSeoSlug(row.title_en||row.title,row.content_hash):row.slug;
       const date=flash?row.pub_date:row.editorial_updated_at||row.published_at;
       if(!slug)return [];
-      return languages.map(locale=>{
+      return languages.flatMap(locale=>{
         const url=(flash?flashDetailUrl:analysisDetailUrl)(locale,slug);
-        return '<url><loc>'+escapeXml(url)+'</loc>'+(date?'<lastmod>'+new Date(date).toISOString()+'</lastmod>':'')+'</url>';
+        if(mainSitemap.urls.has(url))return [];
+        return ['<url><loc>'+escapeXml(url)+'</loc>'+(date?'<lastmod>'+new Date(date).toISOString()+'</lastmod>':'')+'</url>'];
       });
     });
     return xml('urlset',entries.join(''));
