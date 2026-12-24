@@ -1,10 +1,17 @@
 import Link from 'next/link';
-import Image from 'next/image';
 import { notFound } from 'next/navigation';
 
 import { AuthorLink } from '@/components/AuthorLink';
-import { Sidebar } from '@/components/Sidebar';
-import { ReadingProgressBar, TableOfContents } from '@/components/ArticleReadingBar';
+import { ArticleShareButtons } from '@/components/ArticleShareButtons';
+import { DailyLinks } from '@/components/DailyLinks';
+import { MarketHeatmap } from '@/components/MarketHeatmap';
+import { MarketWidget } from '@/components/MarketWidget';
+import {
+  absoluteCoverUrl,
+  articleTopicLabel,
+  prepareArticleBodyHtml,
+  resolveCoverImage,
+} from '@/lib/article-media';
 import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
 import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
 import { getDictionary } from '@/lib/i18n';
@@ -22,7 +29,7 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC
 type Article = ArticleRecord;
 
 async function fetchRelatedArticles(currentId: number): Promise<Article[]> {
-  return fetchRelatedArticleRows(currentId);
+  return fetchRelatedArticleRows(currentId, 8);
 }
 
 async function incrementViews(articleId: number) {
@@ -69,13 +76,6 @@ function getReadTime(article: Article): number {
   return article.read_time || Math.max(3, Math.ceil((article.char_count || 1400) / 900));
 }
 
-function getSourceLabel(article: Article, locale: Locale): string {
-  if (article.source === 'tuoniaox') {
-    return locale === 'en' ? 'Tuoniaox Archive' : '鸵鸟区块链存档';
-  }
-  return locale === 'en' ? 'HashSpring Analysis' : 'HashSpring 分析';
-}
-
 function sanitizeContentHtml(html: string): string {
   return html
     .replace(/<div[^>]*>[\s\S]*?tuoniaox\.com[\s\S]*?hashspring\.com[\s\S]*?<\/div>/gi, '')
@@ -88,6 +88,16 @@ function sanitizeContentHtml(html: string): string {
     .replace(/---\s*tuoniaox\.com[\s\S]*$/g, '')
     .replace(/<p[^>]*>[\s\S]*?yuanben\.io[\s\S]*?<\/p>/gi, '')
     .replace(/本文经[「「]原本[」」][^<\n]*/g, '');
+}
+
+function authorInitial(author: string): string {
+  const trimmed = (author || '').trim();
+  if (!trimmed) return 'H';
+  const latinName = trimmed.match(/[A-Za-z]+$/);
+  if (latinName) return latinName[0][0].toUpperCase();
+  const latin = trimmed.match(/[A-Za-z]/);
+  if (latin) return latin[0].toUpperCase();
+  return trimmed.slice(-1);
 }
 
 export async function generateMetadata({ params }: { params: { locale: string; id: string } }) {
@@ -113,14 +123,15 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   }
 
   const article = lookup.article;
-
   const localizedArticle = await localizeArticleDetail(article, locale);
-
   const seoTitle = localizedArticle.title + ' | HashSpring';
   const rawDesc = localizedArticle.excerpt || localizedArticle.title;
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
-  const canonicalUrl = analysisDetailUrl(locale,article.slug);
-  const ogImage = article.cover_image || `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`;
+  const canonicalUrl = analysisDetailUrl(locale, article.slug);
+  const ogImage = absoluteCoverUrl(
+    resolveCoverImage(article.slug, article.cover_image),
+    `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`,
+  );
 
   return {
     title: seoTitle,
@@ -192,15 +203,28 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   incrementViews(localizedArticle.id);
 
   const related = await localizeArticleList(await fetchRelatedArticles(localizedArticle.id), locale);
+  const sidebarRelated = related.slice(0, 4);
+  const bottomRelated = related.slice(0, 4);
   const isAiTranslated = Boolean((localizedArticle as Article & { isAiTranslated?: boolean }).isAiTranslated && isEn);
   const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
   const readTime = getReadTime(localizedArticle);
+  const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image);
+  const topic = articleTopicLabel(localizedArticle.title, locale);
+  const pageUrl = analysisDetailUrl(locale, localizedArticle.slug);
+  const bodyHtml = prepareArticleBodyHtml({
+    slug: localizedArticle.slug,
+    locale,
+    author: localizedArticle.author,
+    excerpt: deck,
+    contentHtml: localizedArticle.content_html ? sanitizeContentHtml(localizedArticle.content_html) : '',
+    content: localizedArticle.content,
+    translatedContent,
+    isAiTranslated,
+  });
 
   return (
-    <>
-    <ReadingProgressBar />
-    <div className="mx-auto max-w-7xl px-4 py-6 md:py-8">
+    <div className="bg-[#f6f8fb]">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
@@ -230,163 +254,152 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             inLanguage: locale === 'zh' ? 'zh-Hant' : locale === 'fil' ? 'fil' : 'en',
             articleSection: 'Crypto Analysis',
             wordCount: localizedArticle.char_count || undefined,
-            image: localizedArticle.cover_image
-              ? { '@type': 'ImageObject', url: localizedArticle.cover_image, width: 1200, height: 630 }
-              : { '@type': 'ImageObject', url: 'https://www.hashspring.com/default-cover.svg', width: 1200, height: 630 },
+            image: { '@type': 'ImageObject', url: absoluteCoverUrl(coverImage, coverImage), width: 1200, height: 630 },
             keywords: (localizedArticle.tags || []).join(', '),
             isAccessibleForFree: true,
           }),
         }}
       />
 
-      <nav className="mb-5 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-        <Link href={`/${locale}`} className="hover:text-blue-500">
-          {isEn ? 'Home' : '首页'}
-        </Link>
-        <span>/</span>
-        <Link href={`/${locale}/analysis`} className="hover:text-blue-500">
-          {isEn ? 'Analysis' : '分析'}
-        </Link>
-      </nav>
+      <div className="mx-auto max-w-[1200px] px-5 pt-4">
+        <nav className="flex items-center gap-2 text-sm text-gray-400">
+          <Link href={`/${locale}`} className="text-gray-400 no-underline hover:text-gray-600">
+            {isEn ? 'Home' : '首页'}
+          </Link>
+          <span>/</span>
+          <Link href={`/${locale}/analysis`} className="text-[#0066FF] no-underline hover:underline">
+            {isEn ? 'Analysis' : '分析'}
+          </Link>
+          <span>/</span>
+          <span className="text-[#0066FF]">{topic}</span>
+        </nav>
+      </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <article className="min-w-0">
-          <header className="border-b border-[var(--border-color)] pb-6">
-            <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-blue-500">
-              <span className="rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1">
-                {isEn ? 'Analysis' : '分析'}
-              </span>
-              <span className="rounded-full border border-[var(--border-color)] px-3 py-1 text-[var(--text-secondary)]">
-                {getSourceLabel(localizedArticle, locale)}
-              </span>
+      <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[1fr_340px] lg:gap-10">
+        <article>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <span className="rounded bg-red-500 px-3 py-1 text-[11px] font-extrabold text-white">
+              {isEn ? 'ANALYSIS' : '分析'}
+            </span>
+            <span className="text-sm font-medium text-[#0066FF]">{topic}</span>
+            <span className="text-sm text-gray-400">{formatDate(localizedArticle.published_at, locale)}</span>
+          </div>
+
+          <h1 className="mb-5 max-w-[760px] text-2xl font-extrabold leading-snug tracking-tight text-slate-950 sm:text-3xl">
+            {localizedArticle.title}
+          </h1>
+
+          <div className="mb-5 overflow-hidden rounded-lg">
+            <img src={coverImage} alt={localizedArticle.title} className="block h-auto w-full" />
+          </div>
+
+          <div className="mb-6 flex max-w-[760px] flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2563eb] text-sm font-extrabold text-white">
+                {authorInitial(localizedArticle.author || '')}
+              </div>
+              <div>
+                <AuthorLink
+                  author={localizedArticle.author}
+                  locale={locale}
+                  fallback={isEn ? 'HashSpring Desk' : 'HashSpring 编辑部'}
+                  className="text-sm font-bold text-slate-950 no-underline"
+                />
+                <div className="text-xs text-gray-400">
+                  {isEn ? `${readTime} min read` : `${readTime} 分钟阅读`}
+                </div>
+              </div>
             </div>
+            <ArticleShareButtons title={localizedArticle.title} url={pageUrl} locale={locale} />
+          </div>
 
-            <h1 className="max-w-4xl text-[2.2rem] font-semibold leading-[1.02] tracking-tight text-[var(--text-primary)] md:text-[3.6rem]">
-              {localizedArticle.title}
-            </h1>
-
-            {deck && (
-              <p className="mt-5 max-w-3xl text-[15px] leading-8 text-[var(--text-secondary)] md:text-[17px]">
-                {deck}
-              </p>
-            )}
-
-            <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
-              <AuthorLink
-                author={localizedArticle.author}
-                locale={locale}
-                fallback={isEn ? 'HashSpring Desk' : 'HashSpring 编辑部'}
-              />
-              <span>{formatDate(localizedArticle.published_at, locale)}</span>
-              {localizedArticle.editorial_updated_at && <span>{isEn?'Updated ':'更新 '}{formatDate(localizedArticle.editorial_updated_at,locale)}</span>}
-              <span>{isEn ? `${readTime} min read` : `${readTime} 分钟阅读`}</span>
-              {localizedArticle.views > 0 && (
-                <span>{localizedArticle.views.toLocaleString()} {isEn ? 'views' : '阅读'}</span>
-              )}
-              {localizedArticle.source_url && (
-                <a
-                  href={localizedArticle.source_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-500 hover:underline"
-                >
-                  {isEn ? 'Original source' : '查看原文'}
-                </a>
-              )}
-            </div>
-          </header>
-
-          {localizedArticle.cover_image ? (
-            <div className="relative mt-8 aspect-[16/9] overflow-hidden rounded-[28px] border border-[var(--border-color)]">
-              <Image src={localizedArticle.cover_image} alt={localizedArticle.title} fill className="object-cover" priority />
+          {deck ? (
+            <div className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
+              <b className="mb-1.5 block text-[13px] text-slate-500">{isEn ? 'Summary' : '摘要'}</b>
+              {deck}
             </div>
           ) : null}
 
-          {isAiTranslated && (
-            <div className="mt-8 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              {isEn
-                ? 'This English version is AI translated from the original Chinese article and has been published alongside the archive entry.'
-                : ''}
-            </div>
-          )}
-
-          <div className="mt-10">
-            {isAiTranslated ? (
-              <div className="prose prose-lg max-w-none text-[var(--text-secondary)] dark:prose-invert prose-headings:text-[var(--text-primary)] prose-p:leading-8 prose-a:text-blue-500 prose-img:rounded-2xl">
-                {translatedContent
-                  .split('\n')
-                  .filter(Boolean)
-                  .map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
-              </div>
-            ) : localizedArticle.content_html ? (
-              <div
-                className="prose prose-lg max-w-none text-[var(--text-secondary)] dark:prose-invert prose-headings:text-[var(--text-primary)] prose-headings:tracking-tight prose-p:leading-8 prose-a:text-blue-500 prose-img:rounded-2xl prose-blockquote:border-blue-500 prose-blockquote:text-[var(--text-primary)]"
-                dangerouslySetInnerHTML={{ __html: sanitizeContentHtml(localizedArticle.content_html) }}
-              />
-            ) : (
-              <div className="prose prose-lg max-w-none text-[var(--text-secondary)] dark:prose-invert prose-p:leading-8">
-                {(localizedArticle.content || '')
-                  .split('\n')
-                  .filter(Boolean)
-                  .map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
-              </div>
-            )}
+          <div className="mb-5 flex flex-wrap gap-4 text-[13px]">
+            <Link href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
+              {isEn ? 'More analysis →' : '更多分析 →'}
+            </Link>
+            <Link href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
+              {isEn ? 'All analysis →' : '全部分析 →'}
+            </Link>
+            <Link href={`/${locale}/market`} className="text-[#2563eb] no-underline hover:underline">
+              {isEn ? 'Market →' : '行情 →'}
+            </Link>
           </div>
 
-          {localizedArticle.tags && localizedArticle.tags.length > 0 && (
-            <div className="mt-10 border-t border-[var(--border-color)] pt-6">
-              <div className="flex flex-wrap gap-2">
-                {localizedArticle.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-full border border-[var(--border-color)] px-3 py-1 text-xs text-[var(--text-secondary)]"
-                  >
-                    #{tag}
-                  </span>
-                ))}
-              </div>
+          {isAiTranslated && (
+            <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              This English version is AI translated from the original Chinese article and has been published alongside the archive entry.
             </div>
           )}
-        </article>
 
-        <div className="space-y-6 lg:sticky lg:top-20 lg:max-h-[calc(100vh-100px)] lg:overflow-y-auto lg:scrollbar-none">
-          <TableOfContents locale={locale} />
+          <div
+            className="article-body max-w-[760px] text-[16px] leading-[1.85] text-slate-800"
+            dangerouslySetInnerHTML={{ __html: bodyHtml }}
+          />
 
-          {related.length > 0 && (
-            <div className="rounded-[24px] border border-[var(--border-color)] bg-[var(--bg-secondary)] p-5">
-              <h3 className="mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-[var(--text-primary)]">
-                {isEn ? 'More Analysis' : '更多分析'}
-              </h3>
-              <div className="space-y-4">
-                {related.map((relatedArticle) => (
+          {localizedArticle.tags && localizedArticle.tags.length > 0 && (
+            <div className="mt-6 flex flex-wrap gap-2">
+              {localizedArticle.tags.map((tag) => (
+                <span key={tag} className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-800">
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {bottomRelated.length > 0 && (
+            <section className="mt-10">
+              <h2 className="border-b-2 border-slate-950 pb-2 text-xl font-extrabold">
+                {isEn ? 'Related analysis' : '相关分析'}
+              </h2>
+              <div className="mt-3 space-y-3">
+                {bottomRelated.map((relatedArticle) => (
                   <Link
                     key={relatedArticle.id}
                     href={`/${locale}/analysis/${relatedArticle.slug}`}
-                    className="group block border-t border-[var(--border-color)] pt-4 first:border-t-0 first:pt-0"
+                    className="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 no-underline"
                   >
-                    <div className="text-[11px] font-medium uppercase tracking-[0.16em] text-blue-500">
-                      {getSourceLabel(relatedArticle, locale)}
-                    </div>
-                    <p className="mt-2 text-base font-semibold leading-6 text-[var(--text-primary)] transition-colors group-hover:text-blue-500">
-                      {relatedArticle.title}
-                    </p>
-                    <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                      {formatDate(relatedArticle.published_at, locale)}
-                    </p>
+                    <span className="rounded-full bg-[#e8f1ff] px-2 py-0.5 text-xs text-[#2563eb]">
+                      {isEn ? 'Analysis' : '分析'}
+                    </span>
+                    <b className="mt-1.5 block text-slate-950">{relatedArticle.title}</b>
+                    <p className="mt-1 text-[13px] text-slate-500">{relatedArticle.author}</p>
                   </Link>
                 ))}
               </div>
+            </section>
+          )}
+        </article>
+
+        <aside className="flex flex-col gap-4">
+          {sidebarRelated.length > 0 && (
+            <div className="rounded-xl border border-gray-200 bg-white p-4">
+              <h3 className="mb-2 text-base font-bold">{isEn ? 'Related analysis' : '相关分析'}</h3>
+              {sidebarRelated.map((relatedArticle) => (
+                <Link
+                  key={relatedArticle.id}
+                  href={`/${locale}/analysis/${relatedArticle.slug}`}
+                  className="block border-t border-slate-100 py-2.5 no-underline first:border-t-0 first:pt-0"
+                >
+                  <b className="block text-sm leading-[1.45] text-slate-950">{relatedArticle.title}</b>
+                  <small className="text-xs text-slate-400">
+                    {relatedArticle.author} · {formatDate(relatedArticle.published_at, locale)}
+                  </small>
+                </Link>
+              ))}
             </div>
           )}
-
-          <Sidebar dict={dict} locale={locale} />
-        </div>
+          <MarketWidget dict={dict} />
+          <MarketHeatmap locale={locale} />
+          <DailyLinks locale={locale} />
+        </aside>
       </div>
     </div>
-    </>
   );
 }
