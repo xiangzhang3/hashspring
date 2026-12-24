@@ -1,4 +1,5 @@
 import { translateBatch, translateContent } from '@/lib/api/translate';
+import { withPublicArticleDisplay } from '@/lib/authors';
 import type { Locale } from '@/lib/i18n';
 
 export interface LocalizableArticle {
@@ -47,11 +48,11 @@ export async function localizeArticleList<T extends LocalizableArticle>(
   articles: T[],
   locale: Locale,
 ): Promise<T[]> {
-  if (locale === 'zh' || articles.length === 0) return articles;
+  if (locale === 'zh' || articles.length === 0) return articles.map((article) => withPublicArticleDisplay(article));
 
   // For 'fil' locale, use pre-translated fil fields, fallback to en
   if (locale === 'fil') {
-    return articles.map(article => ({
+    return articles.map(article => withPublicArticleDisplay({
       ...article,
       title: article.title_fil || article.title_en || article.title,
       excerpt: article.excerpt_fil || article.excerpt_en || article.excerpt,
@@ -64,7 +65,7 @@ export async function localizeArticleList<T extends LocalizableArticle>(
     .map((article, index) => ({ article, index }))
     .filter(({ article }) => needsEnglishTranslation(article, locale));
 
-  if (indexesToTranslate.length === 0) return articles;
+  if (indexesToTranslate.length === 0) return articles.map((article) => withPublicArticleDisplay(article));
 
   try {
     const results = await translateBatch(
@@ -86,9 +87,9 @@ export async function localizeArticleList<T extends LocalizableArticle>(
       };
     });
 
-    return localized;
+    return localized.map((article) => withPublicArticleDisplay(article));
   } catch {
-    return articles;
+    return articles.map((article) => withPublicArticleDisplay(article));
   }
 }
 
@@ -101,42 +102,42 @@ export async function localizeArticleDetail<T extends LocalizableArticle>(
     locale === 'en' &&
     (article.title_en || article.excerpt_en || article.content_en || article.content_html_en)
   ) {
-    return {
+    return withPublicArticleDisplay({
       ...article,
       title: article.title_en || article.title,
       excerpt: article.excerpt_en || article.excerpt,
       content: article.content_en || article.content,
       content_html: article.content_html_en || article.content_html,
-    };
+    });
   }
 
   if (
     locale === 'fil' &&
     (article.title_fil || article.excerpt_fil || article.content_fil || article.content_html_fil)
   ) {
-    return {
+    return withPublicArticleDisplay({
       ...article,
       title: article.title_fil || article.title_en || article.title,
       excerpt: article.excerpt_fil || article.excerpt_en || article.excerpt,
       content: article.content_fil || article.content_en || article.content,
       content_html: article.content_html_fil || article.content_html_en || article.content_html,
-    };
+    });
   }
 
-  if (!needsEnglishTranslation(article, locale)) return article;
+  if (!needsEnglishTranslation(article, locale)) return withPublicArticleDisplay(article);
 
   try {
     const sourceText = article.content || stripHtml(article.content_html || '');
     const translated = await translateContent(article.title || '', sourceText || article.excerpt || '', 'en');
 
-    return {
+    return withPublicArticleDisplay({
       ...article,
       title: translated.translatedTitle || article.title,
       excerpt: translated.translatedContent || article.excerpt,
       translatedContent: translated.translatedContent || sourceText,
       isAiTranslated: true,
-    };
+    });
   } catch {
-    return article;
+    return withPublicArticleDisplay(article);
   }
 }

@@ -2,6 +2,7 @@ import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -88,10 +89,10 @@ async function searchAll(q: string, locale: string): Promise<{ results: SearchRe
         id: row.slug,
         type: 'article' as const,
         title,
-        description: desc.slice(0, 160),
+        description: stripContributorPrefixFromText(desc).slice(0, 160),
         category: row.category || 'analysis',
         level: 'blue',
-        source: row.source || row.author || '',
+        source: row.source || displayAuthorName(row.author) || '',
         published_at: row.published_at,
         url: `/${locale}/analysis/${row.slug}`,
       };

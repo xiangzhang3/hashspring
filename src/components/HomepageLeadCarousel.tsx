@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n';
 import type { HomepageCurationItem } from '@/lib/server/homepage-curation';
+import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 
 interface HomepageLeadCarouselProps {
   items: HomepageCurationItem[];
@@ -13,7 +14,7 @@ interface HomepageLeadCarouselProps {
 
 function cleanExcerpt(text: string): string {
   if (!text) return '';
-  return text
+  return stripContributorPrefixFromText(text)
     .replace(/^来源[：:]\s*\S+[（(][^)）]*[)）]\s*/g, '')
     .replace(/^作者[：:]\s*\S+\s*/g, '')
     .replace(/^编者按[：:]\s*/g, '')
@@ -163,7 +164,7 @@ export default function HomepageLeadCarousel({
         )}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-blue-200/70">
-          <span>{activeItem.author || (isZh ? 'HashSpring 编辑部' : 'HashSpring Desk')}</span>
+          <span>{displayAuthorName(activeItem.author) || (isZh ? 'HashSpring 编辑部' : 'HashSpring Desk')}</span>
           <span className="text-white/20">·</span>
           <span>{formatPublishedDate(activeItem.published_at, locale)}</span>
           {activeItem.read_time > 0 && (

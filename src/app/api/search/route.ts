@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -103,10 +104,10 @@ export async function GET(request: NextRequest) {
         id: row.slug,
         type: 'article' as const,
         title,
-        description: desc.slice(0, 160),
+        description: stripContributorPrefixFromText(desc).slice(0, 160),
         category: row.category || 'analysis',
         level: 'blue',
-        source: row.source || row.author,
+        source: row.source || displayAuthorName(row.author),
         published_at: row.published_at,
         url: `/${locale}/analysis/${row.slug}`,
       };

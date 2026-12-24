@@ -1,4 +1,4 @@
-import { authorSlug, decodeAuthorParam, normalizeAuthorName } from '@/lib/authors';
+import { authorSlug, decodeAuthorParam, displayAuthorName, normalizeAuthorName, withPublicArticleDisplay } from '@/lib/authors';
 import { supabaseSelect } from '@/lib/server/supabase';
 import type { ArticleRecord } from '@/lib/server/articles';
 
@@ -79,7 +79,8 @@ function buildAuthorDirectory(rows: AuthorStatRow[]): AuthorProfile[] {
 
   for (const row of rows) {
     const raw = (row.author || '').trim();
-    const name = normalizeAuthorName(raw);
+    const stored = normalizeAuthorName(raw);
+    const name = displayAuthorName(stored);
     if (!name) continue;
 
     const key = name.toLowerCase();
@@ -104,7 +105,7 @@ function buildAuthorDirectory(rows: AuthorStatRow[]): AuthorProfile[] {
   const authors: AuthorProfile[] = [];
   for (const bucket of Array.from(buckets.values())) {
     const ranked = Array.from(bucket.variants.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    const name = ranked[0][0];
+    const name = displayAuthorName(ranked[0][0]);
     authors.push({
       name,
       slug: authorSlug(name),
@@ -152,10 +153,13 @@ function matchAuthor(authors: AuthorProfile[], rawParam: string): AuthorProfile 
   const bySlug = authors.find((author) => author.slug === lowered || author.slug === param);
   if (bySlug) return bySlug;
 
+  const displayParam = displayAuthorName(param);
   const byName = authors.find(
     (author) =>
       author.name === param ||
       author.name.toLowerCase() === lowered ||
+      author.name === displayParam ||
+      author.name.toLowerCase() === displayParam.toLowerCase() ||
       author.queryNames.some((variant) => variant === param || variant.toLowerCase() === lowered),
   );
   if (byName) return byName;
@@ -206,7 +210,8 @@ export async function fetchAuthorArticles(
   );
 
   if (!result.ok) return { articles: [], unavailable: true };
-  return { articles: Array.isArray(result.data) ? result.data : [], unavailable: false };
+  const articles = Array.isArray(result.data) ? result.data.map((article) => withPublicArticleDisplay(article)) : [];
+  return { articles, unavailable: false };
 }
 
 export async function probeAuthor(rawSlug: string): Promise<'yes' | 'no' | 'unknown'> {

@@ -17,6 +17,7 @@ import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, ty
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { analysisDetailUrl, authorUrl } from '@/lib/seo';
+import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -51,7 +52,7 @@ async function incrementViews(articleId: number) {
 function cleanExcerpt(text: string): string {
   if (!text) return '';
 
-  return text
+  return stripContributorPrefixFromText(text)
     .replace(/^来源[：:]\s*\S+[（(][^)）]*[)）]\s*/g, '')
     .replace(/^作者[：:]\s*\S+\s*/g, '')
     .replace(/^编者按[：:]\s*/g, '')
@@ -91,7 +92,7 @@ function sanitizeContentHtml(html: string): string {
 }
 
 function authorInitial(author: string): string {
-  const trimmed = (author || '').trim();
+  const trimmed = displayAuthorName(author);
   if (!trimmed) return 'H';
   const latinName = trimmed.match(/[A-Za-z]+$/);
   if (latinName) return latinName[0][0].toUpperCase();
@@ -125,7 +126,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const article = lookup.article;
   const localizedArticle = await localizeArticleDetail(article, locale);
   const seoTitle = localizedArticle.title + ' | HashSpring';
-  const rawDesc = localizedArticle.excerpt || localizedArticle.title;
+  const rawDesc = cleanExcerpt(localizedArticle.excerpt || '') || localizedArticle.title;
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
   const canonicalUrl = analysisDetailUrl(locale, article.slug);
   const ogImage = absoluteCoverUrl(
@@ -154,7 +155,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       siteName: 'HashSpring',
       locale: locale === 'zh' ? 'zh_CN' : locale === 'fil' ? 'fil_PH' : 'en_US',
       publishedTime: article.published_at,
-      authors: [article.author || 'HashSpring Research'],
+      authors: [displayAuthorName(article.author) || 'HashSpring Research'],
       section: 'Analysis',
       tags: article.tags || [],
       images: [{ url: ogImage, width: 1200, height: 630, alt: localizedArticle.title }],
@@ -232,12 +233,12 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             '@context': 'https://schema.org',
             '@type': 'NewsArticle',
             headline: localizedArticle.title,
-            description: localizedArticle.excerpt,
+            description: cleanExcerpt(localizedArticle.excerpt || '') || localizedArticle.excerpt,
             datePublished: localizedArticle.published_at,
             dateModified: localizedArticle.editorial_updated_at || localizedArticle.published_at,
             author: {
               '@type': 'Organization',
-              name: localizedArticle.author || 'HashSpring Research',
+              name: displayAuthorName(localizedArticle.author) || 'HashSpring Research',
               url: authorUrl(locale, localizedArticle.author || '') || 'https://www.hashspring.com',
             },
             publisher: {
@@ -369,7 +370,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
                       {isEn ? 'Analysis' : '分析'}
                     </span>
                     <b className="mt-1.5 block text-slate-950">{relatedArticle.title}</b>
-                    <p className="mt-1 text-[13px] text-slate-500">{relatedArticle.author}</p>
+                    <p className="mt-1 text-[13px] text-slate-500">{displayAuthorName(relatedArticle.author)}</p>
                   </Link>
                 ))}
               </div>
@@ -389,7 +390,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
                 >
                   <b className="block text-sm leading-[1.45] text-slate-950">{relatedArticle.title}</b>
                   <small className="text-xs text-slate-400">
-                    {relatedArticle.author} · {formatDate(relatedArticle.published_at, locale)}
+                    {displayAuthorName(relatedArticle.author)} · {formatDate(relatedArticle.published_at, locale)}
                   </small>
                 </Link>
               ))}

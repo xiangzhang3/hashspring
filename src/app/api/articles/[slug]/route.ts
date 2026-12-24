@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { withPublicArticleDisplay } from '@/lib/authors';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
@@ -44,7 +45,7 @@ export async function GET(
       body: JSON.stringify({ views: (article.views || 0) + 1 }),
     }).catch(() => {});
 
-    return NextResponse.json(article);
+    return NextResponse.json(withPublicArticleDisplay(article));
   } catch (err: any) {
     console.error('[api/articles/slug] Error:', err.message);
     return NextResponse.json({ error: 'Failed to fetch article' }, { status: 500 });

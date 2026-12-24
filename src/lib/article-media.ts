@@ -3,6 +3,11 @@ import {
   ATLAS_BITCOIN_SLUG,
   generatedCoverPath,
 } from '@/lib/generated-covers';
+import {
+  displayAuthorName,
+  stripContributorPrefixFromHtml,
+  stripContributorPrefixFromText,
+} from '@/lib/authors';
 
 const BODY_FIGURES: Record<
   string,
@@ -82,11 +87,11 @@ export function stripDuplicateArticleLead(
   options: { author?: string; excerpt?: string },
 ): string {
   let next = (html || '').trim();
-  const author = normalizeText(options.author || '');
+  const author = normalizeText(displayAuthorName(options.author || '') || options.author || '');
   const excerpt = normalizeText(options.excerpt || '');
 
   if (author) {
-    next = peelLeadingParagraph(next, (text) => text === author);
+    next = peelLeadingParagraph(next, (text) => text === author || displayAuthorName(text) === author);
   }
   if (excerpt) {
     next = peelLeadingParagraph(next, (text) => text === excerpt);
@@ -154,13 +159,13 @@ export function prepareArticleBodyHtml(options: {
   isAiTranslated?: boolean;
 }): string {
   const sourceHtml = options.isAiTranslated
-    ? paragraphsFromPlainText(options.translatedContent || options.content || '')
+    ? paragraphsFromPlainText(stripContributorPrefixFromText(options.translatedContent || options.content || ''))
     : options.contentHtml
-      ? options.contentHtml
-      : paragraphsFromPlainText(options.content || '');
+      ? stripContributorPrefixFromHtml(options.contentHtml)
+      : paragraphsFromPlainText(stripContributorPrefixFromText(options.content || ''));
 
   const cleaned = stripDuplicateArticleLead(sourceHtml, {
-    author: options.author,
+    author: displayAuthorName(options.author || '') || options.author,
     excerpt: options.excerpt,
   });
 

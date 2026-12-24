@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { Sidebar } from '@/components/Sidebar';
 import { localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList, probeAnalysisStore, type ArticleRecord } from '@/lib/server/articles';
+import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 import { supabaseSelect } from '@/lib/server/supabase';
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { getDictionary } from '@/lib/i18n';
@@ -38,7 +39,7 @@ async function fetchArticleCount(): Promise<number> {
 function cleanExcerpt(text: string): string {
   if (!text) return '';
 
-  return text
+  return stripContributorPrefixFromText(text)
     .replace(/^来源[：:]\s*\S+[（(][^)）]*[)）]\s*/g, '')
     .replace(/^作者[：:]\s*\S+\s*/g, '')
     .replace(/^编者按[：:]\s*/g, '')
@@ -218,7 +219,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                     {cleanExcerpt(featured.excerpt)}
                   </p>
                   <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
-                    <span>{featured.author || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
+                    <span>{displayAuthorName(featured.author) || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
                     <span>{formatDateByLocale(featured.published_at, locale)}</span>
                     <span>{getReadLabel(featured, locale)}</span>
                     {featured.views > 0 && (
@@ -300,7 +301,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                         {cleanExcerpt(article.excerpt)}
                       </p>
                       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
-                        <span>{article.author || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
+                        <span>{displayAuthorName(article.author) || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
                         <span>{formatDateByLocale(article.published_at, locale)}</span>
                         <span>{getReadLabel(article, locale)}</span>
                         {article.views > 0 && (
