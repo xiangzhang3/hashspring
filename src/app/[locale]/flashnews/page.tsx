@@ -46,7 +46,7 @@ export default async function FlashNewsPage({ params }: { params: { locale: stri
   const locale = params.locale as Locale;
   const dict = await getDictionary(locale);
   const isEn = locale === 'en';
-  const { items: initialItems } = await fetchFlashList(locale, 30);
+  const { items: initialItems } = await fetchFlashList(locale, 30, revalidate);
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6">
