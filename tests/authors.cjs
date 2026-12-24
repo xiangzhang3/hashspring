@@ -19,6 +19,7 @@ const {
   stripContributorPrefixFromLine,
   stripContributorPrefixFromText,
   stripContributorPrefixFromHtml,
+  rewriteFirstPublishedFooterLine,
 } = loadAuthors();
 
 assert.equal(authorSlug('hashspring特约作者Atlas'), 'atlas');
@@ -41,11 +42,26 @@ assert.equal(
   stripContributorPrefixFromLine('Gasoline was the largest contributor to the overall index decline.'),
   'Gasoline was the largest contributor to the overall index decline.',
 );
-assert.equal(stripContributorPrefixFromText('hashspring特约作者Atlas\n\n观点正文。\nHashSpring 于新加坡首发'), 'Atlas\n\n观点正文。\nHashSpring 于新加坡首发');
+assert.equal(stripContributorPrefixFromText('hashspring特约作者Atlas\n\n观点正文。\nHashSpring 于新加坡首发'), 'Atlas\n\n观点正文。\n于新加坡首发');
 assert.equal(
   stripContributorPrefixFromHtml('<p>Hashspring Special Contributor Atlas</p><p>HashSpring first published in Singapore</p>'),
-  '<p>Atlas</p><p>HashSpring first published in Singapore</p>',
+  '<p>Atlas</p><p>first published in Singapore</p>',
 );
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于新加坡首发'), '于新加坡首发');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于首尔首发'), '于首尔首发');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于迪拜首发'), '于迪拜首发');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于曼谷首发'), '于曼谷首发');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于香港首发'), '于香港首发');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 于东京首发'), '于东京首发');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Singapore'), 'first published in Singapore');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Seoul'), 'first published in Seoul');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Dubai'), 'first published in Dubai');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Bangkok'), 'first published in Bangkok');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Hong Kong'), 'first published in Hong Kong');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring first published in Tokyo'), 'first published in Tokyo');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring Research'), 'HashSpring Research');
+assert.equal(rewriteFirstPublishedFooterLine('HashSpring 行情'), 'HashSpring 行情');
+assert.equal(displayAuthorName('HashSpring Research'), 'HashSpring Research');
 console.log('PASS author slug helpers and public byline stripping');
 
 const articles = [
@@ -54,8 +70,8 @@ const articles = [
     slug: 'bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas',
     title: '比特币跌回 47,000 美元，市场重新定价的是降温预期',
     title_en: 'Bitcoin falls back to 47,000 as the market reprices cooling expectations',
-    excerpt: 'hashspring特约作者Atlas｜新加坡｜当地时间 2026-12-24 19:00\n\n观点：市场重新计价的是降温预期。',
-    excerpt_en: 'Hashspring Special Contributor Atlas｜Singapore｜Local Time 2026-12-24 19:00\n\nThe market is repricing cooling expectations.',
+    excerpt: 'hashspring特约作者Atlas｜新加坡｜当地时间 2026-12-24 19:00\n\n观点：市场重新计价的是降温预期。\nHashSpring 于新加坡首发',
+    excerpt_en: 'Hashspring Special Contributor Atlas｜Singapore｜Local Time 2026-12-24 19:00\n\nThe market is repricing cooling expectations.\nHashSpring first published in Singapore',
     content: 'hashspring特约作者Atlas｜新加坡｜当地时间 2026-12-24 19:00\n\n观点正文。汽油是整体指数下降的最大贡献因素。\n\nhashspring特约作者Atlas\nHashSpring 于新加坡首发',
     content_html: '<p>hashspring特约作者Atlas｜新加坡｜当地时间 2026-12-24 19:00</p><p>观点正文。汽油是整体指数下降的最大贡献因素。</p><p>hashspring特约作者Atlas</p><p>HashSpring 于新加坡首发</p>',
     content_en: 'Special Contributor Atlas for Hashspring | Singapore | Local Time 2026-12-24 19:00\n\nOpinion text. Gasoline was the largest contributor to the overall index decline.\n\nHashspring Special Contributor Atlas\nHashSpring first published in Singapore',
@@ -254,7 +270,8 @@ db.listen(34742, '127.0.0.1', async () => {
     assert(articleHtml.includes('Atlas'), 'byline keeps author name');
     assert(!articleHtml.includes('hashspring特约作者'), 'article page hides contributor prefix');
     assert(articleHtml.includes('Atlas｜新加坡｜当地时间 2026-12-24 19:00'), 'article keeps region and time');
-    assert(articleHtml.includes('HashSpring 于新加坡首发'), 'article keeps first-published footer');
+    assert(articleHtml.includes('于新加坡首发'), 'article keeps first-published footer');
+    assert(!articleHtml.includes('HashSpring 于新加坡首发'), 'article drops leading HashSpring from first-published footer');
     assert(articleHtml.includes('汽油是整体指数下降的最大贡献因素'), 'article argument stays intact');
 
     const englishArticle = await fetch(host + '/en/analysis/bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas');
@@ -265,7 +282,8 @@ db.listen(34742, '127.0.0.1', async () => {
     assert(!/special contributor/i.test(englishHtml), 'english article hides translated prefix');
     assert(!/hashspring contributor/i.test(englishHtml), 'english article hides contributor label');
     assert(englishHtml.includes('Atlas | Singapore | Local Time 2026-12-24 19:00') || englishHtml.includes('Atlas｜Singapore｜Local Time 2026-12-24 19:00'), 'english byline keeps region and time');
-    assert(englishHtml.includes('HashSpring first published in Singapore'), 'english article keeps first-published footer');
+    assert(englishHtml.includes('first published in Singapore'), 'english article keeps first-published footer');
+    assert(!englishHtml.includes('HashSpring first published in Singapore'), 'english article drops leading HashSpring from first-published footer');
     assert(englishHtml.includes('Gasoline was the largest contributor to the overall index decline.'), 'english argument keeps unrelated contributor wording');
 
     const homepageZh = await fetch(host + '/zh');
@@ -288,6 +306,8 @@ db.listen(34742, '127.0.0.1', async () => {
     const feedZhXml = await feedZh.text();
     assert(feedZhXml.includes('<dc:creator>Atlas</dc:creator>'), 'rss uses public author name');
     assert(!feedZhXml.includes('hashspring特约作者'), 'rss hides contributor prefix');
+    assert(feedZhXml.includes('于新加坡首发'), 'rss keeps first-published footer');
+    assert(!feedZhXml.includes('HashSpring 于新加坡首发'), 'rss drops leading HashSpring from footer');
 
     const feedEn = await fetch(host + '/en/feed.xml');
     assert.equal(feedEn.status, 200);
@@ -295,6 +315,8 @@ db.listen(34742, '127.0.0.1', async () => {
     assert(feedEnXml.includes('<dc:creator>Atlas</dc:creator>'), 'english rss uses public author name');
     assert(!feedEnXml.includes('hashspring特约作者'), 'english rss hides contributor prefix');
     assert(!/special contributor/i.test(feedEnXml), 'english rss hides translated prefix');
+    assert(feedEnXml.includes('first published in Singapore'), 'english rss keeps first-published footer');
+    assert(!feedEnXml.includes('HashSpring first published in Singapore'), 'english rss drops leading HashSpring from footer');
 
     const searchZh = await fetch(host + '/zh/search?q=bitcoin');
     assert.equal(searchZh.status, 200);
@@ -306,6 +328,21 @@ db.listen(34742, '127.0.0.1', async () => {
     const apiAuthors = (apiListJson.articles || []).map((article) => article.author).join(' ');
     assert(apiAuthors.includes('Atlas'), 'public articles API uses author name');
     assert(!apiAuthors.includes('hashspring特约作者'), 'public articles API hides contributor prefix');
+
+    const apiArticle = await fetch(host + '/api/articles/bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas');
+    assert.equal(apiArticle.status, 200);
+    const apiArticleJson = await apiArticle.json();
+    assert(String(apiArticleJson.content || '').includes('于新加坡首发'), 'article API keeps first-published footer');
+    assert(!String(apiArticleJson.content || '').includes('HashSpring 于新加坡首发'), 'article API drops leading HashSpring from footer');
+    assert(String(apiArticleJson.content_html || '').includes('于新加坡首发'), 'article API html keeps first-published footer');
+    assert(!String(apiArticleJson.content_html || '').includes('HashSpring 于新加坡首发'), 'article API html drops leading HashSpring from footer');
+    assert.equal(apiArticleJson.author, 'Atlas', 'article API keeps author name');
+
+    const filArticle = await fetch(host + '/fil/analysis/bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas');
+    assert.equal(filArticle.status, 200);
+    const filHtml = await filArticle.text();
+    assert(filHtml.includes('于新加坡首发'), 'filipino article keeps first-published footer');
+    assert(!filHtml.includes('HashSpring 于新加坡首发'), 'filipino article drops leading HashSpring from footer');
 
     const missing = await fetch(host + '/zh/author/not-a-real-author', { redirect: 'manual' });
     assert.equal(missing.status, 404);

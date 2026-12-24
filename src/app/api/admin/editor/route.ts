@@ -3,6 +3,7 @@ import {NextRequest,NextResponse} from 'next/server';
 import {createHash} from 'node:crypto';
 import {requestTranslation} from '@/lib/api/translation-provider';
 import {parseCommand,validateCopy} from '@/lib/editor';
+import {stripContributorPrefixFromText} from '@/lib/authors';
 import {generateSeoSlug} from '@/lib/seo';
 import {revalidatePath} from 'next/cache';
 
@@ -51,10 +52,15 @@ export async function POST(req:NextRequest){
     const copy=validateCopy(input.copy,kind);
     if(source && kind!=='快讯' && (!bodyMeetsLengthRule(material, copy.content, 'zh') || !bodyMeetsLengthRule(material, copy.content_en, 'en')))return fail('第三方稿件中文至少 200 字，英文至少 200 词');
     if(source && kind==='快讯' && sourceMeasure(material).units>=200 && (!bodyMeetsLengthRule(material, copy.content, 'zh') || !bodyMeetsLengthRule(material, copy.content_en, 'en')))return fail('来源超过 200 时，快讯正文须达到相应长度，且不能注水');
+    const storedCopy={
+      ...copy,
+      content:stripContributorPrefixFromText(copy.content),
+      content_en:stripContributorPrefixFromText(copy.content_en),
+    };
     if(input.original){
       if(kind!=='分析'||typeof input.original.slug!=='string'||!input.original.slug) return fail('历史稿须按分析稿更新');
       const r=await fetch(base+'rpc/revise_analysis',{method:'POST',headers,body:JSON.stringify({
-        target_slug:input.original.slug,expected_version:input.original.editorial_updated_at||null,draft:copy
+        target_slug:input.original.slug,expected_version:input.original.editorial_updated_at||null,draft:storedCopy
       })});
       if(!r.ok || await r.json()!==true)return fail('版本已更改、内容相同或未安装修订表，请重新核对',409);
       const path='/analysis/'+encodeURIComponent(input.original.slug);
@@ -71,20 +77,20 @@ export async function POST(req:NextRequest){
     const slug='hs-'+hash.slice(0,24);
     const now=new Date().toISOString();
     const record=flash?{
-      content_hash:'h'+hash.slice(0,8),title:copy.title,title_en:copy.title_en,title_zh:copy.title,
-      description:copy.content,description_en:copy.content_en,description_zh:copy.content,
-      body_en:copy.content_en,body_zh:copy.content,source:'HashSpring',source_type:'editorial',
+      content_hash:'h'+hash.slice(0,8),title:storedCopy.title,title_en:storedCopy.title_en,title_zh:storedCopy.title,
+      description:storedCopy.content,description_en:storedCopy.content_en,description_zh:storedCopy.content,
+      body_en:storedCopy.content_en,body_zh:storedCopy.content,source:'HashSpring',source_type:'editorial',
       category:'Crypto',level:'blue',link:source,lang:'zh',pub_date:now
-    }:{...copy,slug,category:'analysis',author:'HashSpring',source:'HashSpring',source_url:source,
-      tags:[kind],locale:'zh',excerpt:copy.content.slice(0,160),excerpt_en:copy.content_en.slice(0,250),
-      published_at:now,is_published:true,char_count:copy.content.length,read_time:Math.ceil(copy.content.length/500)};
+    }:{...storedCopy,slug,category:'analysis',author:'HashSpring',source:'HashSpring',source_url:source,
+      tags:[kind],locale:'zh',excerpt:storedCopy.content.slice(0,160),excerpt_en:storedCopy.content_en.slice(0,250),
+      published_at:now,is_published:true,char_count:storedCopy.content.length,read_time:Math.ceil(storedCopy.content.length/500)};
     const table=flash?'flash_news':'articles';
     const id=flash?'content_hash':'slug';
     const result=await fetch(base+table+'?on_conflict='+id,{method:'POST',headers:{...headers,Prefer:'resolution=ignore-duplicates,return=representation'},body:JSON.stringify(record)});
     if(!result.ok)return fail('写入未确认，请先检查现有稿件',502);
     const inserted=await result.json();
     if(!inserted.length)return fail('该素材已发布或编号冲突，请核对原稿',409);
-    const path=flash?'flash/'+generateSeoSlug(copy.title_en,record.content_hash!):'analysis/'+slug;
+    const path=flash?'flash/'+generateSeoSlug(storedCopy.title_en,record.content_hash!):'analysis/'+slug;
     for(const locale of ['zh','en','fil']){
       revalidatePath('/'+locale);
       revalidatePath('/'+locale+'/'+(flash?'flashnews':'analysis'));

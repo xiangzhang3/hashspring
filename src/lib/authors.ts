@@ -49,11 +49,35 @@ export function stripContributorPrefixFromLine(line: string | null | undefined):
   return original;
 }
 
+/** Drop the leading HashSpring brand from a first-published footer line, keeping the region. */
+export function rewriteFirstPublishedFooterLine(line: string | null | undefined): string {
+  const original = line || '';
+  if (!original) return original;
+
+  const match = original.match(/^(\s*)([\s\S]*?)(\s*)$/);
+  const leading = match?.[1] || '';
+  const core = match?.[2] || '';
+  const trailing = match?.[3] || '';
+  if (!core) return original;
+
+  const chinese = core.match(/^hashspring\s+(于.+首发)$/i);
+  if (chinese) return leading + chinese[1] + trailing;
+
+  const english = core.match(/^hashspring\s+(first published in\s+.+)$/i);
+  if (english) return leading + english[1] + trailing;
+
+  return original;
+}
+
+function publicCopyLine(line: string | null | undefined): string {
+  return rewriteFirstPublishedFooterLine(stripContributorPrefixFromLine(line));
+}
+
 export function stripContributorPrefixFromText(text: string | null | undefined): string {
   if (!text) return '';
   return text
     .split('\n')
-    .map((line) => stripContributorPrefixFromLine(line))
+    .map((line) => publicCopyLine(line))
     .join('\n');
 }
 
@@ -62,11 +86,11 @@ export function stripContributorPrefixFromHtml(html: string | null | undefined):
   return html.replace(/<(p|div|h[1-6]|li|span)(\b[^>]*)>([\s\S]*?)<\/\1>/gi, (full, tag, attrs, inner) => {
     if (/<[a-z]/i.test(inner)) {
       const strippedInner = inner.replace(/^(\s*)([^<]+)/, (_match: string, space: string, text: string) => {
-        return space + stripContributorPrefixFromLine(text);
+        return space + publicCopyLine(text);
       });
       return strippedInner === inner ? full : `<${tag}${attrs}>${strippedInner}</${tag}>`;
     }
-    const stripped = stripContributorPrefixFromLine(inner);
+    const stripped = publicCopyLine(inner);
     return stripped === inner ? full : `<${tag}${attrs}>${stripped}</${tag}>`;
   });
 }
