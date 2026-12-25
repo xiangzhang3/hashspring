@@ -24,3 +24,8 @@
 ## 推送规则
 - Telegram @hashspring 频道需要自动推送重要快讯
 - 网站右下角弹窗推送 red/orange 级别快讯
+
+## 云端只读预览
+- 使用本地未跟踪的 `.env.local` 配置 `SUPABASE_URL` 和 `SUPABASE_ANON_KEY`（Supabase publishable key）。不配置管理员密钥。公开文章接口读取已发布内容，浏览量更新仅在配置服务端密钥时执行。
+- 需要代理的云环境使用 Node.js 24.22，保留环境提供的 HTTPS_PROXY、HTTP_PROXY、NO_PROXY 和 CA 配置。执行 `npm ci`、`npm run build`，再执行 `node --use-env-proxy --use-system-ca --env-file=.env.local scripts/cloud-preview.cjs`。预览入口为 3000 端口，内部转发只监听本机随机端口，仅允许读取 Supabase 表。
+- 验收时检查 `/api/health` 中的数据库连接、`/zh/flashnews`、`/zh/analysis` 和 `/api/articles?limit=1` 的真实数据。此启动方式仅用于云端预览。

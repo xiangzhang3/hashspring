@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { withPublicArticleDisplay } from '@/lib/authors';
+import { getSupabaseUrl, getSupabaseReadKeys } from '@/lib/server/supabase';
 
-const SUPABASE_URL = process.env.SUPABASE_URL || '';
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
+const SUPABASE_URL = getSupabaseUrl();
+const SUPABASE_KEY = getSupabaseReadKeys()[0]?.key;
 
 export const revalidate = 300;
 
@@ -34,7 +35,7 @@ export async function GET(
     }
 
     const article = articles[0];
-    fetch(`${SUPABASE_URL}/rest/v1/articles?id=eq.${article.id}`, {
+    if (process.env.SUPABASE_SERVICE_KEY?.trim()) fetch(`${SUPABASE_URL}/rest/v1/articles?id=eq.${article.id}`, {
       method: 'PATCH',
       headers: {
         apikey: SUPABASE_KEY,
