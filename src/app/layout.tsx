@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Script from 'next/script';
+import { BRAND_DEFINITION } from '@/lib/brand';
 import '@/styles/globals.css';
 
 const GA_MEASUREMENT_ID = 'G-Q6J10E4NXN';
@@ -10,8 +11,7 @@ export const metadata: Metadata = {
     default: 'HashSpring — Real-Time Crypto News, Bitcoin Analysis & Market Intelligence',
     template: '%s',
   },
-  description:
-    'Stay ahead with HashSpring: real-time crypto flash news, Bitcoin cycle analysis, DeFi insights, and market data. Breaking blockchain updates delivered in English & Chinese.',
+  description: BRAND_DEFINITION.en,
   keywords: [
     'crypto news', 'bitcoin analysis', 'cryptocurrency market', 'blockchain news',
     'defi', 'web3', 'bitcoin price', 'ethereum', 'crypto flash news',
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: 'HashSpring',
     title: 'HashSpring — Real-Time Crypto News & Bitcoin Analysis',
-    description: 'Breaking crypto news, Bitcoin market cycle analysis, and DeFi intelligence.',
+    description: BRAND_DEFINITION.en,
     images: [{ url: 'https://www.hashspring.com/og-image.png', width: 1200, height: 630, alt: 'HashSpring — Crypto Intelligence Platform' }],
     locale: 'en_US',
     alternateLocale: ['zh_TW', 'fil_PH'],
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     site: '@hashspring',
     title: 'HashSpring — Crypto News & Bitcoin Analysis',
-    description: 'Real-time crypto flash news and market intelligence.',
+    description: BRAND_DEFINITION.en,
   },
   robots: {
     index: true,
@@ -101,13 +101,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     height: 192,
                   },
                   sameAs: ['https://twitter.com/hashspring'],
-                  description: 'Real-time crypto news, Bitcoin analysis, and blockchain market intelligence platform.',
+                  description: BRAND_DEFINITION.en,
                 },
                 {
                   '@type': 'WebSite',
                   '@id': 'https://www.hashspring.com/#website',
                   url: 'https://www.hashspring.com',
                   name: 'HashSpring',
+                  description: BRAND_DEFINITION.en,
                   publisher: { '@id': 'https://www.hashspring.com/#organization' },
                   inLanguage: ['en', 'zh-TW', 'fil'],
                   potentialAction: {

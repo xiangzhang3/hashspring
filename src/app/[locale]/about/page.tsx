@@ -1,25 +1,38 @@
-import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
+import { ABOUT_TITLES, BRAND_DEFINITION, isSiteLocale } from '@/lib/brand';
 
 export async function generateMetadata({ params }: { params: { locale: string } }) {
-  const locale = params.locale as Locale;
-  const dict = await getDictionary(locale);
-  const description = locale === 'en'
-    ? 'About HashSpring — the global crypto intelligence platform delivering real-time news and market data.'
-    : '關於 HashSpring — 全球加密貨幣情報平台，提供即時新聞和市場數據。';
+  const locale = (isSiteLocale(params.locale) ? params.locale : 'en') as Locale;
+  const title = ABOUT_TITLES[locale];
+  const description = BRAND_DEFINITION[locale];
   return {
-    title: `${dict.nav[4]} | HashSpring`,
+    title,
     description,
     alternates: {
       canonical: `https://www.hashspring.com/${locale}/about`,
-      languages: { en: '/en/about', zh: '/zh/about', 'x-default': '/en/about' },
+      languages: {
+        en: '/en/about',
+        zh: '/zh/about',
+        fil: '/fil/about',
+        'x-default': '/en/about',
+      },
     },
     openGraph: {
-      title: `${dict.nav[4]} | HashSpring`,
+      title,
       description,
       type: 'website',
       url: `https://www.hashspring.com/${locale}/about`,
       siteName: 'HashSpring',
+    },
+    twitter: {
+      card: 'summary_large_image',
+      site: '@hashspring',
+      title,
+      description,
+    },
+    robots: {
+      index: true,
+      follow: true,
     },
   };
 }
@@ -30,6 +43,25 @@ export default async function AboutPage({ params }: { params: { locale: string }
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-12">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'AboutPage',
+            name: ABOUT_TITLES[isSiteLocale(locale) ? locale : 'en'],
+            url: `https://www.hashspring.com/${locale}/about`,
+            description: BRAND_DEFINITION[isSiteLocale(locale) ? locale : 'en'],
+            isPartOf: { '@type': 'WebSite', name: 'HashSpring', url: 'https://www.hashspring.com' },
+            about: {
+              '@type': 'Organization',
+              name: 'HashSpring',
+              url: 'https://www.hashspring.com',
+              description: BRAND_DEFINITION.en,
+            },
+          }),
+        }}
+      />
       <h1 className="text-3xl font-bold text-[var(--text-primary)] mb-6">
         {isEn ? 'About HashSpring' : '關於 HashSpring'}
       </h1>

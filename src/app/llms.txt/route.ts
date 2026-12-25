@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
+import { BRAND_DEFINITION } from '@/lib/brand';
 
 export const dynamic = 'force-dynamic';
 
 const BODY = `# HashSpring
 
-> HashSpring is a crypto news and analysis site covering flash news, market moves, and long-form research in English, Chinese, and Filipino.
+> ${BRAND_DEFINITION.en}
 
 ## What this site is
-HashSpring publishes real-time cryptocurrency flash news and longer analysis articles. The canonical host is https://www.hashspring.com.
+${BRAND_DEFINITION.en} It publishes real-time cryptocurrency flash news and longer analysis articles. The canonical host is https://www.hashspring.com.
 
 ## Languages
 - English: https://www.hashspring.com/en
