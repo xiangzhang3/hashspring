@@ -22,6 +22,7 @@ import { fetchFlashList } from '@/lib/server/flash-content';
 import { supabaseSelect } from '@/lib/server/supabase';
 import { SITE_URL, flashDetailUrl, generateSeoSlug } from '@/lib/seo';
 import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
+import { publicExcerptForLocale, publicTitleForLocale, usablePublicText } from '@/lib/article-english';
 
 export const revalidate = 120;
 
@@ -91,13 +92,13 @@ export async function GET(
   if (flashResult.ok && Array.isArray(flashResult.data) && flashResult.data.length > 0) {
     for (const row of flashResult.data) {
       const itemTitle = isEn
-        ? row.title_en || row.title
+        ? usablePublicText(row.title_en, 'en') || usablePublicText(row.title, 'en')
         : isFil
-          ? row.title_fil || row.title_en || row.title
+          ? usablePublicText(row.title_fil, 'fil') || usablePublicText(row.title_en, 'fil') || usablePublicText(row.title, 'fil')
           : row.title_zh || row.title;
       const itemDesc = (isEn ? row.body_en : isFil ? (row.body_fil || row.body_en) : row.body_zh)
         || (isEn?row.description_en:isFil?row.description_fil:row.description_zh)
-        || row.description
+        || (locale === 'zh' ? row.description : '')
         || '';
       const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
       const detailUrl = flashDetailUrl(locale, seoSlug);
@@ -134,16 +135,8 @@ export async function GET(
 
   const articleResult = await fetchAnalysisList(20, 0);
   for (const row of articleResult.articles) {
-    const itemTitle = isEn
-      ? row.title_en || row.title
-      : isFil
-        ? row.title_fil || row.title_en || row.title
-        : row.title;
-    const itemDesc = isEn
-      ? row.excerpt_en || row.excerpt || ''
-      : isFil
-        ? row.excerpt_fil || row.excerpt_en || row.excerpt || ''
-        : row.excerpt || '';
+    const itemTitle = publicTitleForLocale(row, locale);
+    const itemDesc = publicExcerptForLocale(row, locale);
     const articleUrl = `${SITE}/${locale}/analysis/${row.slug}`;
 
     feedItems.push({

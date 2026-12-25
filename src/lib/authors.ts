@@ -31,7 +31,7 @@ export function stripContributorPrefixFromLine(line: string | null | undefined):
     (original, space, alias) => space + (profileFor(alias)?.name || alias));
 }
 
-const CONTRIBUTING_PREFIX = /^hashspring特约作者\s*/i;
+const CONTRIBUTING_PREFIX = /^(?:hashspring)?特[约約]作者\s*/i;
 
 const ENGLISH_BYLINE_PREFIXES = [
   /^hashspring\s+special\s+contributor\s+/i,

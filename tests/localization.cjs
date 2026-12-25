@@ -101,13 +101,72 @@ async function test() {
   assert.equal(zh.title, chineseArticle.title);
   assert.match(zh.content, /链上美股|特约作者Samir/);
 
+  const filFromEnglish = await localization.localizeArticleDetail({
+    ...chineseArticle,
+    title_en: 'There Are Nine Issuers of On-Chain US Stocks',
+    excerpt_en: 'The issuer with the most listings is not the largest.',
+    content_en: 'Guest author Samir argues that listing count is not the same as scale.',
+    content_html_en: '<p>Guest author Samir argues that listing count is not the same as scale.</p>',
+  }, 'fil');
+  assert.equal(filFromEnglish.title, 'There Are Nine Issuers of On-Chain US Stocks');
+  assert.match(filFromEnglish.content, /Guest author Samir/);
+  assert.equal(/[\u4e00-\u9fff]/.test(filFromEnglish.title + filFromEnglish.content), false);
+
   const listed = await localization.localizeArticleList([{
     ...chineseArticle,
     title_en: 'There Are Nine Issuers of On-Chain US Stocks',
     excerpt_en: 'The issuer with the most listings is not the largest.',
+    tags: ['分析'],
+    author: '特约作者Samir',
   }], 'en');
   assert.equal(listed[0].title, 'There Are Nine Issuers of On-Chain US Stocks');
+  assert.equal(listed[0].excerpt, 'The issuer with the most listings is not the largest.');
+  assert.deepEqual(listed[0].tags, ['Analysis']);
+  assert.equal(listed[0].author, 'Samir');
   assert.equal(translateCalls, 0);
+
+  const listedWithoutBody = await localization.localizeArticleList([{
+    title: chineseArticle.title,
+    excerpt: chineseArticle.excerpt,
+    title_en: 'There Are Nine Issuers of On-Chain US Stocks',
+    excerpt_en: 'The issuer with the most listings is not the largest.',
+    locale: 'zh',
+    tags: ['分析'],
+  }], 'en');
+  assert.equal(listedWithoutBody[0].title, 'There Are Nine Issuers of On-Chain US Stocks');
+  assert.equal(listedWithoutBody[0].excerpt, 'The issuer with the most listings is not the largest.');
+  assert.equal(translateCalls, 0);
+
+  const listedMissingEnglish = await localization.localizeArticleList([{
+    ...chineseArticle,
+    tags: ['分析'],
+  }], 'en');
+  assert.equal(listedMissingEnglish[0].title, 'English translation pending');
+  assert.equal(/[\u4e00-\u9fff]/.test(listedMissingEnglish[0].title + listedMissingEnglish[0].excerpt), false);
+  assert.deepEqual(listedMissingEnglish[0].tags, ['Analysis']);
+  assert.equal(translateCalls, 0);
+
+  const zhListed = await localization.localizeArticleList([{
+    ...chineseArticle,
+    tags: ['分析'],
+    author: '特约作者Samir',
+  }], 'zh');
+  assert.equal(zhListed[0].title, chineseArticle.title);
+  assert.deepEqual(zhListed[0].tags, ['分析']);
+  assert.equal(zhListed[0].author, 'Samir');
+
+  const taggedDetail = await localization.localizeArticleDetail({
+    ...chineseArticle,
+    title_en: 'There Are Nine Issuers of On-Chain US Stocks',
+    excerpt_en: 'The issuer with the most listings is not the largest.',
+    content_en: 'Guest author Samir argues that listing count is not the same as scale.',
+    tags: ['分析'],
+    author: '特约作者Samir',
+  }, 'en');
+  assert.deepEqual(taggedDetail.tags, ['Analysis']);
+  assert.equal(taggedDetail.author, 'Samir');
+  assert.equal(english.localizeTag('分析', 'en'), 'Analysis');
+  assert.equal(english.localizeTag('分析', 'zh'), '分析');
 
   console.log('English article localization checks passed');
 }

@@ -37,6 +37,11 @@ assert.equal(authorSlug('鸵鸟区块链').startsWith('author-'), true);
 assert.equal(displayAuthorName('hashspring特约作者Atlas'), 'Ethan Tan');
 assert.equal(displayAuthorName('Atlas'), 'Ethan Tan');
 assert.equal(displayAuthorName('Micah Zimmerman'), 'Micah Zimmerman');
+assert.equal(displayAuthorName('特约作者Samir'), 'Samir');
+assert.equal(displayAuthorName('特约作者 Samir'), 'Samir');
+assert.equal(displayAuthorName('特約作者Samir'), 'Samir');
+assert.equal(authorSlug('特约作者Samir'), 'samir');
+assert.equal(stripContributorPrefixFromLine('特约作者Samir 的判断是：上市数量最多的发行方'), 'Samir 的判断是：上市数量最多的发行方');
 assert.equal(stripContributorPrefixFromLine('hashspring特约作者Atlas｜新加坡｜当地时间 2026-12-24 19:00'), 'Ethan Tan｜新加坡｜当地时间 2026-12-24 19:00');
 assert.equal(stripContributorPrefixFromLine('Hashspring Special Contributor Atlas｜Singapore｜Local Time 2026-12-24 19:00'), 'Ethan Tan｜Singapore｜Local Time 2026-12-24 19:00');
 assert.equal(stripContributorPrefixFromLine('hashspring Special Contributor Leo | Seoul | Local Time 2026-12-24 20:00'), 'Min-jun Kim | Seoul | Local Time 2026-12-24 20:00');
@@ -308,6 +313,8 @@ db.listen(34742, '127.0.0.1', async () => {
     const englishHtml = await englishArticle.text();
     assert(englishHtml.includes('href="/en/author/atlas"'), 'english byline links to author page');
     assert(!englishHtml.includes('hashspring特约作者'), 'english article hides Chinese prefix');
+    assert(!englishHtml.includes('特约作者'), 'english article hides remaining contributor prefix');
+    assert(!englishHtml.includes('#分析') && !englishHtml.includes('content="分析"'), 'english article hides Chinese analysis tag');
     assert(!/special contributor/i.test(englishHtml), 'english article hides translated prefix');
     assert(!/hashspring contributor/i.test(englishHtml), 'english article hides contributor label');
     assert(englishHtml.includes('Ethan Tan | Singapore | Local Time 2026-12-24 19:00') || englishHtml.includes('Ethan Tan｜Singapore｜Local Time 2026-12-24 19:00'), 'english byline keeps region and time');
@@ -324,6 +331,7 @@ db.listen(34742, '127.0.0.1', async () => {
     assert.equal(homepageEn.status, 200);
     const homepageEnHtml = await homepageEn.text();
     assert(!homepageEnHtml.includes('hashspring特约作者'), 'en homepage hides contributor prefix');
+    assert(!homepageEnHtml.includes('特约作者'), 'en homepage hides remaining contributor prefix');
     assert(!/special contributor/i.test(homepageEnHtml), 'en homepage hides translated prefix');
 
     const analysisZh = await fetch(host + '/zh/analysis');
@@ -370,8 +378,10 @@ db.listen(34742, '127.0.0.1', async () => {
     const filArticle = await fetch(host + '/fil/analysis/bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas');
     assert.equal(filArticle.status, 200);
     const filHtml = await filArticle.text();
-    assert(filHtml.includes('于新加坡首发'), 'filipino article keeps first-published footer');
-    assert(!filHtml.includes('HashSpring 于新加坡首发'), 'filipino article drops leading HashSpring from footer');
+    assert(filHtml.includes('first published in Singapore'), 'filipino article uses stored English when Filipino copy is missing');
+    assert(!filHtml.includes('HashSpring first published in Singapore'), 'filipino article drops leading HashSpring from English footer');
+    assert(!filHtml.includes('汽油是整体指数下降的最大贡献因素'), 'filipino article does not fall back to the Chinese body');
+    assert(!filHtml.includes('于新加坡首发'), 'filipino article does not fall back to the Chinese footer');
 
     const missing = await fetch(host + '/zh/author/not-a-real-author', { redirect: 'manual' });
     assert.equal(missing.status, 404);

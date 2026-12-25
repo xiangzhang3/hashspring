@@ -140,7 +140,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   return {
     title: seoTitle,
     description: seoDesc,
-    keywords: article.tags?.join(', ') || undefined,
+    keywords: localizedArticle.tags?.join(', ') || undefined,
     alternates: {
       canonical: canonicalUrl,
       languages: {
@@ -160,7 +160,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       publishedTime: article.published_at,
       authors: [displayAuthorName(article.author) || 'HashSpring Research'],
       section: 'Analysis',
-      tags: article.tags || [],
+      tags: localizedArticle.tags || [],
       images: [{ url: ogImage, width: 1200, height: 630, alt: localizedArticle.title }],
     },
     twitter: {

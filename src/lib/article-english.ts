@@ -84,8 +84,91 @@ export function needsStoredEnglish(article: EnglishArticleFields): boolean {
   return !isEnglishSourceArticle(article) && !hasStoredEnglishBody(article);
 }
 
+export const ENGLISH_PENDING_TITLE = 'English translation pending';
+
+const TAG_LABELS: Record<string, { en: string; zh: string; fil: string }> = {
+  分析: { en: 'Analysis', zh: '分析', fil: 'Pagsusuri' },
+  深度分析: { en: 'Analysis', zh: '深度分析', fil: 'Pagsusuri' },
+  新闻: { en: 'News', zh: '新闻', fil: 'Balita' },
+  新聞: { en: 'News', zh: '新聞', fil: 'Balita' },
+  快讯: { en: 'Flash', zh: '快讯', fil: 'Flash' },
+  快訊: { en: 'Flash', zh: '快訊', fil: 'Flash' },
+  比特币: { en: 'Bitcoin', zh: '比特币', fil: 'Bitcoin' },
+  比特幣: { en: 'Bitcoin', zh: '比特幣', fil: 'Bitcoin' },
+  以太坊: { en: 'Ethereum', zh: '以太坊', fil: 'Ethereum' },
+  宏观: { en: 'Macro', zh: '宏观', fil: 'Macro' },
+  宏觀: { en: 'Macro', zh: '宏觀', fil: 'Macro' },
+  市场: { en: 'Markets', zh: '市场', fil: 'Markets' },
+  市場: { en: 'Markets', zh: '市場', fil: 'Markets' },
+};
+
+export function usablePublicText(text: string | null | undefined, locale: string): string {
+  const value = (text || '').trim();
+  if (!value) return '';
+  if (locale !== 'zh' && hasChinese(value)) return '';
+  return value;
+}
+
+export function localizeTag(tag: string | null | undefined, locale: string): string {
+  const value = (tag || '').trim();
+  if (!value) return '';
+  const mapped = TAG_LABELS[value];
+  if (mapped) {
+    if (locale === 'zh') return mapped.zh;
+    if (locale === 'fil') return mapped.fil;
+    return mapped.en;
+  }
+  if (locale !== 'zh' && hasChinese(value)) return '';
+  return value;
+}
+
+export function localizeTags(tags: string[] | null | undefined, locale: string): string[] {
+  if (!Array.isArray(tags) || tags.length === 0) return [];
+  const seen = new Set<string>();
+  const localized: string[] = [];
+  for (const tag of tags) {
+    const next = localizeTag(tag, locale);
+    if (!next || seen.has(next)) continue;
+    seen.add(next);
+    localized.push(next);
+  }
+  return localized;
+}
+
+export function publicTitleForLocale(
+  article: { title?: string | null; title_en?: string | null; title_fil?: string | null },
+  locale: string,
+): string {
+  if (locale === 'zh') return (article.title || '').trim();
+  if (locale === 'fil') {
+    return (
+      usablePublicText(article.title_fil, locale) ||
+      usablePublicText(article.title_en, locale) ||
+      usablePublicText(article.title, locale) ||
+      ENGLISH_PENDING_TITLE
+    );
+  }
+  return usablePublicText(article.title_en, locale) || usablePublicText(article.title, locale) || ENGLISH_PENDING_TITLE;
+}
+
+export function publicExcerptForLocale(
+  article: { excerpt?: string | null; excerpt_en?: string | null; excerpt_fil?: string | null },
+  locale: string,
+): string {
+  if (locale === 'zh') return article.excerpt || '';
+  if (locale === 'fil') {
+    return (
+      usablePublicText(article.excerpt_fil, locale) ||
+      usablePublicText(article.excerpt_en, locale) ||
+      usablePublicText(article.excerpt, locale)
+    );
+  }
+  return usablePublicText(article.excerpt_en, locale) || usablePublicText(article.excerpt, locale);
+}
+
 export function englishExcerptFromBody(contentEn: string, fallback = ''): string {
-  const text = (contentEn || fallback).replace(/\s+/g, ' ').trim();
+  const source = (contentEn || '').trim() || usablePublicText(fallback, 'en');
+  const text = source.replace(/\s+/g, ' ').trim();
   return text.slice(0, 250);
 }
 
