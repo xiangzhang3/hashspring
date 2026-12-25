@@ -16,6 +16,7 @@ import { localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList } from '@/lib/server/articles';
 import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 import { fetchFlashList } from '@/lib/server/flash-content';
+import { BRAND_DEFINITION, HOME_TITLES } from '@/lib/brand';
 
 export const revalidate = 30;
 
@@ -62,13 +63,9 @@ async function fetchHomepageFlash(locale: Locale, limit = 30): Promise<FlashItem
 export async function generateMetadata({ params }: { params: { locale: string } }): Promise<Metadata> {
   const locale = params.locale as Locale;
   if (locale !== 'en' && locale !== 'zh' && locale !== 'fil') notFound();
-  const isEn = locale === 'en';
-  const isZh = locale === 'zh';
 
-  const title = isEn ? 'Crypto News, Bitcoin Markets and Analysis | HashSpring'
-    : isZh ? '加密貨幣快訊、比特幣行情與市場分析 | HashSpring' : 'Balita at Pagsusuri sa Crypto at Bitcoin | HashSpring';
-  const description = isEn ? 'Follow Bitcoin and Ethereum markets, crypto news, on-chain activity and research from HashSpring.'
-    : isZh ? '追蹤比特幣、以太坊行情與鏈上動態，閱讀全球加密貨幣快訊及市場研究。' : 'Subaybayan ang Bitcoin at Ethereum, mga balita sa crypto at pagsusuri ng merkado.';
+  const title = HOME_TITLES[locale];
+  const description = BRAND_DEFINITION[locale];
 
   return {
     title,
@@ -142,6 +139,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
             '@type': 'WebSite',
             name: 'HashSpring',
             url: `https://www.hashspring.com/${locale}`,
+            description: BRAND_DEFINITION[locale],
             inLanguage: locale === 'zh' ? 'zh-Hant' : locale,
           }) }}
         />
