@@ -35,7 +35,7 @@ export function HomepageAnalysisLead({
 
   if (items.length === 0) return null;
   const active = items[index] || items[0];
-  const cover = generatedCoverPath(active.slug, { dark: true });
+  const cover = generatedCoverPath(active.slug, { dark: true, locale });
 
   const go = (next: number) => {
     const total = items.length;

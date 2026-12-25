@@ -1,5 +1,6 @@
 export const COVER_STYLES = ['brown-gold', 'cream-green', 'dark-green', 'cream-amber'] as const;
 export type CoverStyle = (typeof COVER_STYLES)[number];
+export type CoverLocale = 'zh' | 'en' | 'fil';
 
 export const ATLAS_BITCOIN_SLUG =
   'bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas';
@@ -10,16 +11,78 @@ const STYLE_OVERRIDES: Record<string, CoverStyle> = {
   [PCE_RESEARCH_SLUG]: 'cream-green',
 };
 
+const COVER_COPY = {
+  zh: {
+    comparisonA: '示意对照 A',
+    comparisonB: '示意对照 B',
+    comparisonC: '示意对照 C',
+    generatedFooter: 'HASHSPRING · 自动生成配图示意',
+    decorativeFooter: 'HASHSPRING · 装饰示意，非真实行情',
+    curveFooter: '装饰曲线与柱形 · 非真实行情 · HASHSPRING',
+    atlasSubtitle: '市场重新定价的是降温预期',
+    pceTitle: ['一次 PCE，能改写多少', '关于 2027 年的判断？'],
+    pceNovember: '11 月整体 PCE',
+    pceExpected: '市场此前预期',
+    pceLastMonth: '上个月整体通胀',
+  },
+  en: {
+    comparisonA: 'Comparison A',
+    comparisonB: 'Comparison B',
+    comparisonC: 'Comparison C',
+    generatedFooter: 'HASHSPRING · Auto-generated illustration',
+    decorativeFooter: 'HASHSPRING · Decorative illustration, not live prices',
+    curveFooter: 'Decorative curve and bars · not live prices · HASHSPRING',
+    atlasSubtitle: 'The market is repricing cooling expectations',
+    pceTitle: ['How much can one PCE rewrite', 'the 2027 outlook?'],
+    pceNovember: 'November headline PCE',
+    pceExpected: 'Previous market expectation',
+    pceLastMonth: 'Last month headline inflation',
+  },
+} as const;
+
 export function coverStyleForArticle(id: number, slug?: string): CoverStyle {
   if (slug && STYLE_OVERRIDES[slug]) return STYLE_OVERRIDES[slug];
   const index = Math.abs(Number(id) || 0) % COVER_STYLES.length;
   return COVER_STYLES[index];
 }
 
-export function generatedCoverPath(slug: string, options?: { hero?: boolean; dark?: boolean }): string {
+export function normalizeCoverLocale(value?: string | null): CoverLocale | '' {
+  const locale = (value || '').trim().toLowerCase();
+  if (locale === 'en' || locale === 'zh' || locale === 'fil') return locale;
+  return '';
+}
+
+export function coverUsesEnglishCopy(locale?: string | null): boolean {
+  const normalized = normalizeCoverLocale(locale);
+  return normalized === 'en' || normalized === 'fil';
+}
+
+export function localizedCoverTitle(
+  article: { title?: string | null; title_en?: string | null; title_fil?: string | null },
+  locale?: string | null,
+  fallback = 'HashSpring Analysis',
+): string {
+  const normalized = normalizeCoverLocale(locale);
+  if (normalized === 'fil') {
+    const filipino = (article.title_fil || '').trim();
+    if (filipino) return filipino;
+  }
+  if (normalized === 'en' || normalized === 'fil') {
+    const english = (article.title_en || '').trim();
+    if (english) return english;
+  }
+  return (article.title || fallback).trim() || fallback;
+}
+
+export function generatedCoverPath(
+  slug: string,
+  options?: { hero?: boolean; dark?: boolean; locale?: string },
+): string {
   const params = new URLSearchParams({ slug });
   if (options?.hero) params.set('hero', '1');
   if (options?.dark) params.set('dark', '1');
+  const locale = normalizeCoverLocale(options?.locale);
+  if (locale) params.set('locale', locale);
   return `/api/covers?${params.toString()}`;
 }
 
@@ -54,20 +117,21 @@ function escapeXml(text: string): string {
     .replace(/'/g, '&apos;');
 }
 
-function wrapTitle(title: string, maxChars: number, maxLines = 3): string[] {
+function wrapTitle(title: string, maxChars: number, maxLines = 3, english = false): string[] {
   const clean = (title || '').replace(/\s+/g, ' ').trim();
   if (!clean) return ['HashSpring Analysis'];
 
+  const limit = english ? Math.max(maxChars * 2, 28) : maxChars;
   const lines: string[] = [];
   let remaining = clean;
   while (remaining && lines.length < maxLines) {
-    if (remaining.length <= maxChars) {
+    if (remaining.length <= limit) {
       lines.push(remaining);
       remaining = '';
       break;
     }
-    let cut = maxChars;
-    const slice = remaining.slice(0, maxChars + 1);
+    let cut = limit;
+    const slice = remaining.slice(0, limit + 1);
     const breakAt = Math.max(
       slice.lastIndexOf('，'),
       slice.lastIndexOf('。'),
@@ -75,14 +139,20 @@ function wrapTitle(title: string, maxChars: number, maxLines = 3): string[] {
       slice.lastIndexOf('、'),
       slice.lastIndexOf(' '),
       slice.lastIndexOf('：'),
+      english ? slice.lastIndexOf(',') : -1,
+      english ? slice.lastIndexOf('.') : -1,
+      english ? slice.lastIndexOf('?') : -1,
+      english ? slice.lastIndexOf(':') : -1,
+      english ? slice.lastIndexOf('—') : -1,
+      english ? slice.lastIndexOf('-') : -1,
     );
-    if (breakAt >= Math.floor(maxChars * 0.45)) cut = breakAt + 1;
+    if (breakAt >= Math.floor(limit * 0.45)) cut = breakAt + 1;
     lines.push(remaining.slice(0, cut).trim());
     remaining = remaining.slice(cut).trim();
   }
   if (remaining && lines.length) {
     const last = lines[lines.length - 1];
-    lines[lines.length - 1] = `${last.slice(0, Math.max(1, maxChars - 1))}…`;
+    lines[lines.length - 1] = `${last.slice(0, Math.max(1, limit - 1))}…`;
   }
   return lines;
 }
@@ -103,11 +173,17 @@ function titleBlock(
     .join('');
 }
 
-function brownGoldCover(title: string, slug: string, hero = false): string {
+function copyFor(locale?: string | null) {
+  return coverUsesEnglishCopy(locale) ? COVER_COPY.en : COVER_COPY.zh;
+}
+
+function brownGoldCover(title: string, slug: string, hero = false, locale?: string | null): string {
+  const english = coverUsesEnglishCopy(locale);
+  const copyText = copyFor(locale);
   const isAtlas = slug === ATLAS_BITCOIN_SLUG;
-  const titleLines = wrapTitle(title, 16, 3);
+  const titleLines = wrapTitle(title, 16, 3, english);
   const headline = isAtlas ? '47,000' : titleLines[0] || title;
-  const subtitleLines = isAtlas ? ['市场重新定价的是降温预期'] : titleLines.slice(1);
+  const subtitleLines = isAtlas ? [copyText.atlasSubtitle] : titleLines.slice(1);
   const kicker = isAtlas ? 'BTC · USD' : 'HASHSPRING ANALYSIS';
   const copy = hero
     ? ''
@@ -115,7 +191,7 @@ function brownGoldCover(title: string, slug: string, hero = false): string {
   <text x="68" y="282" fill="#c4a15a" font-family="Inter, sans-serif" font-size="26" font-weight="700">${escapeXml(kicker)}</text>
   ${subtitleLines.length ? titleBlock(subtitleLines, 64, isAtlas ? 370 : 360, '#f6f1e7', 34, 46) : ''}
   <text x="64" y="500" fill="#b7aa90" font-family="Inter, sans-serif" font-size="20">Illustration, not a market series</text>
-  <text x="64" y="620" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">HASHSPRING · 装饰示意，非真实行情</text>`;
+  <text x="64" y="620" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">${escapeXml(copyText.decorativeFooter)}</text>`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="${escapeXml(title)}">
@@ -143,37 +219,40 @@ function brownGoldCover(title: string, slug: string, hero = false): string {
 </svg>`;
 }
 
-function creamGreenCover(title: string, slug: string, hero = false): string {
+function creamGreenCover(title: string, slug: string, hero = false, locale?: string | null): string {
+  const english = coverUsesEnglishCopy(locale);
+  const copyText = copyFor(locale);
   const isPce = slug === PCE_RESEARCH_SLUG;
-  const lines = isPce ? ['一次 PCE，能改写多少', '关于 2027 年的判断？'] : wrapTitle(title, 14, 3);
+  const lines = isPce ? [...copyText.pceTitle] : wrapTitle(title, 14, english ? 4 : 3, english);
+  const captionY = english && lines.length >= 4 ? 404 : 360;
   const copy = hero
     ? ''
     : `${titleBlock(lines, 64, 170, '#1c1915', 42, 56)}
-  ${isPce ? '<text x="64" y="290" fill="#6b6256" font-family="Inter, sans-serif" font-size="22">Inflation data and the 2027 rate path</text>' : '<text x="64" y="360" fill="#6b6256" font-family="Inter, sans-serif" font-size="20">Comparison bars are decorative, not a data series</text>'}
-  <text x="64" y="620" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">HASHSPRING · 自动生成配图示意</text>`;
+  ${isPce ? '<text x="64" y="290" fill="#6b6256" font-family="Inter, sans-serif" font-size="22">Inflation data and the 2027 rate path</text>' : `<text x="64" y="${captionY}" fill="#6b6256" font-family="Inter, sans-serif" font-size="20">Comparison bars are decorative, not a data series</text>`}
+  <text x="64" y="620" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">${escapeXml(copyText.generatedFooter)}</text>`;
   const bars = isPce
     ? `<g font-family="Inter, Noto Sans CJK SC, sans-serif">
-    <text x="720" y="150" fill="#6b6256" font-size="18">11 月整体 PCE</text>
+    <text x="720" y="150" fill="#6b6256" font-size="18">${escapeXml(copyText.pceNovember)}</text>
     <rect x="720" y="172" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="172" width="250" height="46" fill="#1f6b4a"/>
     <text x="980" y="204" fill="#1c1915" font-size="26" font-weight="800">3.8%</text>
-    <text x="720" y="280" fill="#6b6256" font-size="18">市场此前预期</text>
+    <text x="720" y="280" fill="#6b6256" font-size="18">${escapeXml(copyText.pceExpected)}</text>
     <rect x="720" y="302" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="302" width="236" height="46" fill="#c4a15a"/>
     <text x="966" y="334" fill="#1c1915" font-size="26" font-weight="800">3.7%</text>
-    <text x="720" y="410" fill="#6b6256" font-size="18">上个月整体通胀</text>
+    <text x="720" y="410" fill="#6b6256" font-size="18">${escapeXml(copyText.pceLastMonth)}</text>
     <rect x="720" y="432" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="432" width="250" height="46" fill="#8a6232"/>
     <text x="980" y="464" fill="#1c1915" font-size="26" font-weight="800">3.8%</text>
   </g>`
     : `<g font-family="Inter, sans-serif">
-    <text x="720" y="150" fill="#6b6256" font-size="18">示意对照 A</text>
+    <text x="720" y="150" fill="#6b6256" font-size="18">${escapeXml(copyText.comparisonA)}</text>
     <rect x="720" y="172" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="172" width="250" height="46" fill="#1f6b4a"/>
-    <text x="720" y="280" fill="#6b6256" font-size="18">示意对照 B</text>
+    <text x="720" y="280" fill="#6b6256" font-size="18">${escapeXml(copyText.comparisonB)}</text>
     <rect x="720" y="302" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="302" width="210" height="46" fill="#c4a15a"/>
-    <text x="720" y="410" fill="#6b6256" font-size="18">示意对照 C</text>
+    <text x="720" y="410" fill="#6b6256" font-size="18">${escapeXml(copyText.comparisonC)}</text>
     <rect x="720" y="432" width="300" height="46" fill="#e4dccb"/>
     <rect x="720" y="432" width="250" height="46" fill="#8a6232"/>
   </g>`;
@@ -187,10 +266,12 @@ function creamGreenCover(title: string, slug: string, hero = false): string {
 </svg>`;
 }
 
-function darkGreenCover(title: string, hero = false): string {
-  const lines = wrapTitle(title, 14, 3);
+function darkGreenCover(title: string, hero = false, locale?: string | null): string {
+  const english = coverUsesEnglishCopy(locale);
+  const copyText = copyFor(locale);
+  const lines = wrapTitle(title, 14, english ? 4 : 3, english);
   const copy = hero ? '' : `${titleBlock(lines, 64, 180, '#f4efe6', 42, 56)}
-  <text x="64" y="620" fill="#9aab9c" font-family="Inter, sans-serif" font-size="18">装饰曲线与柱形 · 非真实行情 · HASHSPRING</text>`;
+  <text x="64" y="620" fill="#9aab9c" font-family="Inter, sans-serif" font-size="18">${escapeXml(copyText.curveFooter)}</text>`;
   const curveShift = hero ? -90 : 0;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="${escapeXml(title)}">
@@ -212,12 +293,14 @@ function darkGreenCover(title: string, hero = false): string {
 </svg>`;
 }
 
-function creamAmberCover(title: string, hero = false): string {
-  const lines = wrapTitle(title, 16, 3);
+function creamAmberCover(title: string, hero = false, locale?: string | null): string {
+  const english = coverUsesEnglishCopy(locale);
+  const copyText = copyFor(locale);
+  const lines = wrapTitle(title, 16, english ? 4 : 3, english);
   const copy = hero
     ? ''
     : `${titleBlock(lines, 64, 180, '#1c1915', 40, 54)}
-  <text x="64" y="600" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">HASHSPRING · 自动生成配图示意</text>`;
+  <text x="64" y="600" fill="#8d8270" font-family="Inter, sans-serif" font-size="18">${escapeXml(copyText.generatedFooter)}</text>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-label="${escapeXml(title)}">
   <rect width="1200" height="675" fill="#f7f4ef"/>
@@ -236,19 +319,20 @@ function creamAmberCover(title: string, hero = false): string {
 </svg>`;
 }
 
-function darkHeroArt(slug: string, title: string): string {
+function darkHeroArt(slug: string, title: string, locale?: string | null): string {
+  const copyText = copyFor(locale);
   const isPce = slug === PCE_RESEARCH_SLUG;
   const bars = isPce
     ? `<g font-family="Inter, Noto Sans CJK SC, sans-serif">
-    <text x="70" y="78" fill="#c4b49a" font-size="18">11 月整体 PCE</text>
+    <text x="70" y="78" fill="#c4b49a" font-size="18">${escapeXml(copyText.pceNovember)}</text>
     <rect x="70" y="98" width="360" height="42" fill="#3a332b"/>
     <rect x="70" y="98" width="300" height="42" fill="#1f6b4a"/>
     <text x="448" y="128" fill="#f6f1e7" font-size="26" font-weight="800">3.8%</text>
-    <text x="70" y="198" fill="#c4b49a" font-size="18">市场此前预期</text>
+    <text x="70" y="198" fill="#c4b49a" font-size="18">${escapeXml(copyText.pceExpected)}</text>
     <rect x="70" y="218" width="360" height="42" fill="#3a332b"/>
     <rect x="70" y="218" width="282" height="42" fill="#c4a15a"/>
     <text x="448" y="248" fill="#f6f1e7" font-size="26" font-weight="800">3.7%</text>
-    <text x="70" y="318" fill="#c4b49a" font-size="18">上个月整体通胀</text>
+    <text x="70" y="318" fill="#c4b49a" font-size="18">${escapeXml(copyText.pceLastMonth)}</text>
     <rect x="70" y="338" width="360" height="42" fill="#3a332b"/>
     <rect x="70" y="338" width="300" height="42" fill="#8a6232"/>
     <text x="448" y="368" fill="#f6f1e7" font-size="26" font-weight="800">3.8%</text>
@@ -265,7 +349,7 @@ function darkHeroArt(slug: string, title: string): string {
   <rect width="640" height="520" fill="#2a241c"/>
   <text x="70" y="42" fill="#c4a15a" font-family="Inter, sans-serif" font-size="14" font-weight="700" letter-spacing="2">HASHSPRING ANALYSIS</text>
   ${bars}
-  <text x="70" y="470" fill="#8d8270" font-family="Inter, sans-serif" font-size="14">HASHSPRING · 自动生成配图示意</text>
+  <text x="70" y="470" fill="#8d8270" font-family="Inter, sans-serif" font-size="14">${escapeXml(copyText.generatedFooter)}</text>
 </svg>`;
 }
 
@@ -275,20 +359,21 @@ export function renderGeneratedCoverSvg(options: {
   title: string;
   hero?: boolean;
   dark?: boolean;
+  locale?: string | null;
 }): { style: CoverStyle; svg: string } {
   const style = coverStyleForArticle(options.id, options.slug);
   const title = decodeCoverTitle(options.title || 'HashSpring Analysis') || 'HashSpring Analysis';
   if (options.dark) {
-    return { style, svg: darkHeroArt(options.slug, title) };
+    return { style, svg: darkHeroArt(options.slug, title, options.locale) };
   }
   const hero = Boolean(options.hero);
   const svg =
     style === 'brown-gold'
-      ? brownGoldCover(title, options.slug, hero)
+      ? brownGoldCover(title, options.slug, hero, options.locale)
       : style === 'cream-green'
-        ? creamGreenCover(title, options.slug, hero)
+        ? creamGreenCover(title, options.slug, hero, options.locale)
         : style === 'dark-green'
-          ? darkGreenCover(title, hero)
-          : creamAmberCover(title, hero);
+          ? darkGreenCover(title, hero, options.locale)
+          : creamAmberCover(title, hero, options.locale);
   return { style, svg };
 }

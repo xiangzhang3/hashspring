@@ -197,7 +197,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
               >
                 <div className="relative aspect-[16/9] overflow-hidden bg-[#f4efe6] xl:aspect-[12/5]">
                   <img
-                    src={generatedCoverPath(featured.slug)}
+                    src={generatedCoverPath(featured.slug, { locale })}
                     alt={featured.title}
                     className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                   />
@@ -311,7 +311,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
 
                     <div className="relative overflow-hidden rounded-2xl border border-[var(--border-color)] bg-[#f4efe6] md:w-[240px]">
                       <img
-                        src={generatedCoverPath(article.slug)}
+                        src={generatedCoverPath(article.slug, { locale })}
                         alt=""
                         width={240}
                         height={135}

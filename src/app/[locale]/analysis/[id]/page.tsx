@@ -133,7 +133,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
   const canonicalUrl = analysisDetailUrl(locale, article.slug);
   const ogImage = absoluteCoverUrl(
-    resolveCoverImage(article.slug, article.cover_image),
+    resolveCoverImage(article.slug, article.cover_image, locale),
     `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`,
   );
 
@@ -212,7 +212,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
   const readTime = getReadTime(localizedArticle);
-  const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image);
+  const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image, locale);
   const topic = articleTopicLabel(localizedArticle.title, locale);
   const pageUrl = analysisDetailUrl(locale, localizedArticle.slug);
   const bodyHtml = englishPending
