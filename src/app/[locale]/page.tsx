@@ -131,7 +131,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
 
   return (
     <div className="min-h-screen bg-[#f3f4f6]">
-      <div className="mx-auto max-w-[1200px] bg-white px-4 py-5 md:px-6 md:py-6">
+      <div className="mx-auto max-w-[1200px] bg-white px-4 pb-5 pt-2.5 md:px-6 md:pb-6 md:pt-3">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -143,6 +143,8 @@ export default async function HomePage({ params }: { params: { locale: string } 
             inLanguage: locale === 'zh' ? 'zh-Hant' : locale,
           }) }}
         />
+
+        <div className="mb-2.5 h-[3px] bg-blue-600 md:mb-3" aria-hidden="true" />
 
         {leadItems.length > 0 && (
           <section className="grid items-stretch gap-7 lg:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
