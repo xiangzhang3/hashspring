@@ -51,8 +51,8 @@ const chineseArticle = {
 };
 
 async function test() {
-  assert.equal(english.PRIORITY_ENGLISH_BACKFILL_SLUGS[0], 'tokenized-equities-nine-issuers-most-listings-not-largest-samir');
-  assert.equal(english.PRIORITY_ENGLISH_BACKFILL_SLUGS.length, 13);
+  assert.equal(english.PRIORITY_ENGLISH_BACKFILL_SLUGS[0], 'christmas-bitcoin-breaks-50000-ethan-tan');
+  assert.equal(english.PRIORITY_ENGLISH_BACKFILL_SLUGS.length, 18);
   assert.equal(english.hasStoredEnglishBody({ title_en: 'English title', excerpt_en: 'English excerpt' }), false);
   assert.equal(english.needsStoredEnglish(chineseArticle), true);
 

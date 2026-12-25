@@ -1,4 +1,5 @@
 import { withPublicArticleDisplay } from '@/lib/authors';
+import { detectPublishedArticleMissingEnglish } from '@/lib/server/article-translate';
 import { supabaseSelect } from '@/lib/server/supabase';
 
 export interface ArticleRecord {
@@ -50,7 +51,10 @@ export async function fetchArticleBySlug(rawSlug: string): Promise<ArticleLookup
   const result = await supabaseSelect<ArticleRecord[]>(query, { revalidate: 300 });
   if (!result.ok) return { status: 'unavailable' };
   const article = Array.isArray(result.data) ? result.data[0] : null;
-  if (article) return { status: 'ok', article: withPublicArticleDisplay(article) };
+  if (article) {
+    detectPublishedArticleMissingEnglish(article);
+    return { status: 'ok', article: withPublicArticleDisplay(article) };
+  }
 
   // Some historical URLs used a numeric id instead of the slug.
   if (/^\d+$/.test(slug)) {
@@ -60,6 +64,7 @@ export async function fetchArticleBySlug(rawSlug: string): Promise<ArticleLookup
     );
     if (!byId.ok) return { status: 'unavailable' };
     const found = Array.isArray(byId.data) ? byId.data[0] : null;
+    if (found) detectPublishedArticleMissingEnglish(found);
     return found ? { status: 'ok', article: withPublicArticleDisplay(found) } : { status: 'missing' };
   }
 
@@ -73,6 +78,7 @@ export async function fetchAnalysisList(limit = 30, offset = 0): Promise<{ artic
   );
   if (!result.ok) return { articles: [], unavailable: true };
   const articles = Array.isArray(result.data) ? result.data.map((article) => withPublicArticleDisplay(article)) : [];
+  for (const article of articles) detectPublishedArticleMissingEnglish(article);
   return { articles, unavailable: false };
 }
 

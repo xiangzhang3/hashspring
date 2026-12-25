@@ -6,9 +6,10 @@ import {parseCommand,validateCopy} from '@/lib/editor';
 import {editorialNames,displayAuthorName,stripContributorPrefixFromText} from '@/lib/authors';
 import {generateSeoSlug} from '@/lib/seo';
 import {revalidatePath} from 'next/cache';
-import {englishExcerptFromBody,englishHtmlFromText} from '@/lib/article-english';
-import {ensureArticleEnglishBySlug} from '@/lib/server/article-translate';
+import {englishExcerptFromBody,englishHtmlFromText,hasStoredEnglishBody} from '@/lib/article-english';
+import {completePublishedArticleEnglish} from '@/lib/server/article-translate';
 
+export const maxDuration=120;
 const fail=(error:string,status=400)=>NextResponse.json({error},{status});
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 export async function POST(req:NextRequest){
@@ -66,12 +67,11 @@ export async function POST(req:NextRequest){
       content_html_en:englishHtmlFromText(storedCopy.content_en),
     };
     const persistEnglish=async(slug:string)=>{
-      try{
-        await fetch(base+'articles?slug=eq.'+encodeURIComponent(slug),{method:'PATCH',headers,body:JSON.stringify(englishFields)});
-        await ensureArticleEnglishBySlug(slug);
-      }catch(error){
-        console.error('[editor] English persist failed', slug, error instanceof Error?error.message:error);
+      if(hasStoredEnglishBody(englishFields) && storedCopy.title_en){
+        const patched=await fetch(base+'articles?slug=eq.'+encodeURIComponent(slug),{method:'PATCH',headers:{...headers,Prefer:'return=minimal'},body:JSON.stringify(englishFields)});
+        if(!patched.ok) console.error('[editor] Prepared English patch failed', slug, patched.status);
       }
+      await completePublishedArticleEnglish(slug);
     };
     if(input.original){
       if(kind!=='分析'||typeof input.original.slug!=='string'||!input.original.slug) return fail('历史稿须按分析稿更新');
@@ -79,7 +79,11 @@ export async function POST(req:NextRequest){
         target_slug:input.original.slug,expected_version:input.original.editorial_updated_at||null,draft:storedCopy
       })});
       if(!r.ok || await r.json()!==true)return fail('版本已更改、内容相同或未安装修订表，请重新核对',409);
-      await persistEnglish(input.original.slug);
+      try{
+        await persistEnglish(input.original.slug);
+      }catch(error){
+        return fail(error instanceof Error?error.message:'英文尚未写完，发布未完成',502);
+      }
       const path='/analysis/'+encodeURIComponent(input.original.slug);
       for(const locale of ['zh','en','fil']){
         revalidatePath('/'+locale+path);
@@ -111,7 +115,13 @@ export async function POST(req:NextRequest){
     if(!result.ok)return fail('写入未确认，请先检查现有稿件',502);
     const inserted=await result.json();
     if(!inserted.length)return fail('该素材已发布或编号冲突，请核对原稿',409);
-    if(!flash) await persistEnglish(slug);
+    if(!flash){
+      try{
+        await persistEnglish(slug);
+      }catch(error){
+        return fail(error instanceof Error?error.message:'英文尚未写完，发布未完成',502);
+      }
+    }
     const path=flash?'flash/'+generateSeoSlug(storedCopy.title_en,record.content_hash!):'analysis/'+slug;
     for(const locale of ['zh','en','fil']){
       revalidatePath('/'+locale);

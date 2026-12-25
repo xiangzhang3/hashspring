@@ -3,15 +3,14 @@ import { translateMissingArticleEnglish } from '@/lib/server/article-translate';
 /**
  * Auto-translate cron endpoint
  *
- * Finds flash_news and articles with missing EN/FIL translations
- * and stores the translated copy. Article jobs save the full English
- * body, isolate per-item failures, and prioritize recently published
- * HashSpring analysis that still lacks stored English.
+ * Analysis English runs first so flash translation timeouts cannot starve
+ * article bodies. Flash work is capped to the remaining function time.
+ * Immediate post-publish article translation lives on
+ * /api/cron/translate-articles and the publish path.
  *
  * Can be called:
  * - Via Vercel cron
  * - Manually: POST /api/cron/translate
- * - After an analysis article is published
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -23,8 +22,11 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || '';
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
-const BATCH_LIMIT = 40;
+const BATCH_LIMIT = 10;
 const TRANSLATE_BATCH = 10;
+const FUNCTION_BUDGET_MS = 170000;
+const ARTICLE_STAGE_BUDGET_MS = 100000;
+const FLASH_STAGE_MIN_REMAINING_MS = 35000;
 
 interface TranslateResult {
   id: string;
@@ -281,6 +283,8 @@ async function handleTranslate() {
     return NextResponse.json({ error: 'Missing config' }, { status: 500 });
   }
 
+  const started = Date.now();
+  const remaining = () => FUNCTION_BUDGET_MS - (Date.now() - started);
   const stats = { flash_zh: 0, flash_en: 0, flash_fil: 0, article_en: 0, article_fil: 0, errors: 0 };
   let flashNeedEn = 0;
   let flashNeedFil = 0;
@@ -288,28 +292,7 @@ async function handleTranslate() {
   let articleEnglish = { translated: 0, skipped: 0, errors: 0, remainingPriority: 0 };
 
   try {
-    await translateFlashZh(stats);
-  } catch (error) {
-    stats.errors++;
-    console.error('[Translate] Flash ZH stage error:', error);
-  }
-
-  try {
-    flashNeedEn = await translateFlashEn(stats);
-  } catch (error) {
-    stats.errors++;
-    console.error('[Translate] Flash EN stage error:', error);
-  }
-
-  try {
-    flashNeedFil = await translateFlashFil(stats);
-  } catch (error) {
-    stats.errors++;
-    console.error('[Translate] Flash FIL stage error:', error);
-  }
-
-  try {
-    articleEnglish = await translateMissingArticleEnglish();
+    articleEnglish = await translateMissingArticleEnglish(3, started + ARTICLE_STAGE_BUDGET_MS);
     stats.article_en = articleEnglish.translated;
     stats.errors += articleEnglish.errors;
   } catch (error) {
@@ -317,11 +300,40 @@ async function handleTranslate() {
     console.error('[Translate] Article EN stage error:', error);
   }
 
-  try {
-    articlesNeedFil = await translateArticleFil(stats);
-  } catch (error) {
-    stats.errors++;
-    console.error('[Translate] Article FIL stage error:', error);
+  if (remaining() > FLASH_STAGE_MIN_REMAINING_MS) {
+    try {
+      await translateFlashZh(stats);
+    } catch (error) {
+      stats.errors++;
+      console.error('[Translate] Flash ZH stage error:', error);
+    }
+  }
+
+  if (remaining() > FLASH_STAGE_MIN_REMAINING_MS) {
+    try {
+      flashNeedEn = await translateFlashEn(stats);
+    } catch (error) {
+      stats.errors++;
+      console.error('[Translate] Flash EN stage error:', error);
+    }
+  }
+
+  if (remaining() > FLASH_STAGE_MIN_REMAINING_MS) {
+    try {
+      flashNeedFil = await translateFlashFil(stats);
+    } catch (error) {
+      stats.errors++;
+      console.error('[Translate] Flash FIL stage error:', error);
+    }
+  }
+
+  if (remaining() > FLASH_STAGE_MIN_REMAINING_MS) {
+    try {
+      articlesNeedFil = await translateArticleFil(stats);
+    } catch (error) {
+      stats.errors++;
+      console.error('[Translate] Article FIL stage error:', error);
+    }
   }
 
   console.log('[Translate] Done:', stats);

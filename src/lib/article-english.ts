@@ -11,6 +11,11 @@ export interface EnglishArticleFields {
 }
 
 export const PRIORITY_ENGLISH_BACKFILL_SLUGS = [
+  'christmas-bitcoin-breaks-50000-ethan-tan',
+  'binance-monitoring-tag-eight-tokens-90-days-narin-chai',
+  'anthropic-ant-large-short-closes-207m-samir',
+  'bitcoin-ethereum-seven-day-lead-daily-ethan-tan',
+  'bitcoin-two-moves-two-days-one-reason-not-enough-research',
   'tokenized-equities-nine-issuers-most-listings-not-largest-samir',
   'how-much-can-one-pce-rewrite-2027-research',
   'two-bitcoin-moves-december-22-23-one-cause-research',
