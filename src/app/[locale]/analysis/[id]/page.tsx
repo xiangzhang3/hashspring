@@ -207,6 +207,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   incrementViews(localizedArticle.id);
 
   const related = fetchRelatedArticles(localizedArticle.id).then(rows => localizeArticleList(rows, locale)).catch(() => []);
+  const englishPending = Boolean((localizedArticle as Article & { englishPending?: boolean }).englishPending && locale === 'en');
   const isAiTranslated = Boolean((localizedArticle as Article & { isAiTranslated?: boolean }).isAiTranslated && isEn);
   const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
@@ -214,7 +215,9 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image);
   const topic = articleTopicLabel(localizedArticle.title, locale);
   const pageUrl = analysisDetailUrl(locale, localizedArticle.slug);
-  const bodyHtml = prepareArticleBodyHtml({
+  const bodyHtml = englishPending
+    ? '<p>The English version of this analysis is being prepared. Please check back shortly.</p>'
+    : prepareArticleBodyHtml({
     slug: localizedArticle.slug,
     locale,
     author: localizedArticle.author,

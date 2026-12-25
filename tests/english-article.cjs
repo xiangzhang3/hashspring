@@ -1,0 +1,143 @@
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { spawn } = require('node:child_process');
+
+const chinese = {
+  id: 91,
+  slug: 'tokenized-equities-nine-issuers-most-listings-not-largest-samir',
+  title: '链上美股有九家发行方，上市最多的为何不是规模最大的',
+  excerpt: '特约作者Samir 的判断是：上市数量最多的发行方，不是市值最大的发行方。',
+  content: '特约作者Samir 的判断是：上市数量最多的发行方，不是市值最大的发行方。链上美股也不能用一个成交额概括。',
+  content_html: '<p>特约作者Samir 的判断是：上市数量最多的发行方，不是市值最大的发行方。链上美股也不能用一个成交额概括。</p>',
+  title_en: 'There Are Nine Issuers of On-Chain US Stocks',
+  excerpt_en: 'The issuer with the most listings is not the largest.',
+  content_en: '',
+  content_html_en: '',
+  cover_image: '',
+  category: 'analysis',
+  author: 'Samir',
+  tags: ['分析'],
+  locale: 'zh',
+  source: 'HashSpring',
+  source_url: '',
+  published_at: '2026-12-24T00:00:00.000Z',
+  editorial_updated_at: null,
+  read_time: 4,
+  views: 1,
+  char_count: 1303,
+  is_published: true,
+};
+
+const stored = {
+  ...chinese,
+  id: 92,
+  slug: 'stored-english-samir-fixture',
+  content_en: 'Guest author Samir argues that the issuer with the most listings is not the largest by scale.',
+  content_html_en: '<p>Guest author Samir argues that the issuer with the most listings is not the largest by scale.</p>',
+};
+
+const englishSource = {
+  ...chinese,
+  id: 93,
+  slug: 'bitcoin-traders-cling-to-hedges-fixture',
+  title: 'Bitcoin traders cling to hedges',
+  excerpt: 'Traders kept hedges in place.',
+  content: 'Bitcoin traders clung to hedges as expiry approached.',
+  content_html: '<p>Bitcoin traders clung to hedges as expiry approached.</p>',
+  title_en: '',
+  excerpt_en: '',
+  locale: 'zh',
+  source: 'coindesk',
+};
+
+const rows = [chinese, stored, englishSource];
+
+function matchArticle(url) {
+  const parsed = new URL(url, 'http://localhost');
+  const slugEq = parsed.searchParams.get('slug');
+  if (slugEq && slugEq.startsWith('eq.')) {
+    const slug = decodeURIComponent(slugEq.slice(3));
+    return rows.filter((row) => row.slug === slug);
+  }
+  return rows;
+}
+
+const db = http.createServer((req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  if (req.method === 'POST') {
+    res.end('[]');
+    return;
+  }
+  if ((req.url || '').includes('/articles')) {
+    res.end(JSON.stringify(matchArticle(req.url || '')));
+    return;
+  }
+  res.end('[]');
+});
+
+const host = 'http://127.0.0.1:34731';
+
+function startApp() {
+  return spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', '34731', '-H', '127.0.0.1'], {
+    env: {
+      PATH: process.env.PATH,
+      NODE_ENV: 'production',
+      NEXT_TELEMETRY_DISABLED: '1',
+      SUPABASE_URL: 'http://127.0.0.1:34732',
+      SUPABASE_SERVICE_KEY: 'local-fixture',
+      NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:34732',
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: 'local-fixture',
+    },
+    stdio: 'inherit',
+  });
+}
+
+async function waitForApp() {
+  for (let i = 0; i < 80; i++) {
+    try {
+      await fetch(host + '/robots.txt');
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+  throw new Error('app did not start');
+}
+
+db.listen(34732, '127.0.0.1', async () => {
+  const app = startApp();
+  try {
+    await waitForApp();
+
+    const pendingStarted = Date.now();
+    const pendingRes = await fetch(host + '/en/analysis/' + chinese.slug);
+    const pendingMs = Date.now() - pendingStarted;
+    const pendingHtml = await pendingRes.text();
+    assert.equal(pendingRes.status, 200);
+    assert.ok(pendingMs < 8000, 'English page waited too long: ' + pendingMs);
+    assert.match(pendingHtml, /There Are Nine Issuers of On-Chain US Stocks/);
+    assert.match(pendingHtml, /English version of this analysis is being prepared/);
+    assert.doesNotMatch(pendingHtml, /链上美股也不能用一个成交额概括/);
+    assert.doesNotMatch(pendingHtml, /This English version is AI translated/);
+
+    const storedHtml = await (await fetch(host + '/en/analysis/' + stored.slug)).text();
+    assert.match(storedHtml, /Guest author Samir argues/);
+    assert.doesNotMatch(storedHtml, /链上美股也不能用一个成交额概括/);
+    assert.match(storedHtml, /The issuer with the most listings is not the largest/);
+
+    const sourceHtml = await (await fetch(host + '/en/analysis/' + englishSource.slug)).text();
+    assert.match(sourceHtml, /Bitcoin traders clung to hedges/);
+
+    const zhHtml = await (await fetch(host + '/zh/analysis/' + chinese.slug)).text();
+    assert.match(zhHtml, /链上美股有九家发行方/);
+    assert.match(zhHtml, /链上美股也不能用一个成交额概括/);
+
+    console.log('English article page fixture checks passed');
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  } finally {
+    app.kill('SIGTERM');
+    db.close();
+  }
+});
