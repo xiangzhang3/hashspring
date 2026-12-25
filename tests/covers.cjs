@@ -26,7 +26,11 @@ console.log('cover rotation ok');
 async function assertCoverCopy() {
   const { spawnSync } = require('node:child_process');
   const script = `
-    import { renderGeneratedCoverSvg } from ${JSON.stringify(require('node:path').join(__dirname, '../src/lib/generated-covers.ts'))};
+    import {
+      generatedCoverPath,
+      localizedCoverTitle,
+      renderGeneratedCoverSvg,
+    } from ${JSON.stringify(require('node:path').join(__dirname, '../src/lib/generated-covers.ts'))};
     const gemini = renderGeneratedCoverSvg({
       id: 93076,
       slug: 'exchange-bitcoin-balances-drop-mostly-one-exchange-leo',
@@ -47,6 +51,85 @@ async function assertCoverCopy() {
     }
     if (!entity.svg.includes('We') || !entity.svg.includes('Get Through')) {
       throw new Error('decoded cover title missing');
+    }
+
+    const samirZh = renderGeneratedCoverSvg({
+      id: 93077,
+      slug: 'tokenized-equities-nine-issuers-most-listings-not-largest-samir',
+      title: '链上美股有九家发行方，上市最多的为何不是规模最大的',
+      locale: 'zh',
+    });
+    if (!samirZh.svg.includes('链上美股有九家发行方') || !samirZh.svg.includes('示意对照 A') || !samirZh.svg.includes('自动生成配图示意')) {
+      throw new Error('Chinese Samir cover lost Chinese title or labels');
+    }
+    if (samirZh.svg.includes('Comparison A') || samirZh.svg.includes('There Are Nine Issuers')) {
+      throw new Error('Chinese Samir cover picked up English copy');
+    }
+
+    const samirEn = renderGeneratedCoverSvg({
+      id: 93077,
+      slug: 'tokenized-equities-nine-issuers-most-listings-not-largest-samir',
+      title: 'There Are Nine Issuers of Onchain US Stocks. Why Is the One With the Most Listings Not the Largest?',
+      locale: 'en',
+    });
+    if (!samirEn.svg.includes('There Are Nine Issuers') || !samirEn.svg.includes('Comparison A') || !samirEn.svg.includes('Auto-generated illustration')) {
+      throw new Error('English Samir cover missing English title or labels');
+    }
+    if (samirEn.svg.includes('示意对照') || samirEn.svg.includes('自动生成配图示意') || samirEn.svg.includes('链上美股')) {
+      throw new Error('English Samir cover still has Chinese labels or title');
+    }
+    if (samirEn.style !== samirZh.style) {
+      throw new Error('English cover changed the rotating style');
+    }
+
+    const darkEn = renderGeneratedCoverSvg({
+      id: 93077,
+      slug: 'tokenized-equities-nine-issuers-most-listings-not-largest-samir',
+      title: 'There Are Nine Issuers of Onchain US Stocks. Why Is the One With the Most Listings Not the Largest?',
+      locale: 'en',
+      dark: true,
+    });
+    if (!darkEn.svg.includes('Auto-generated illustration') || darkEn.svg.includes('自动生成配图示意')) {
+      throw new Error('English homepage hero cover still uses the Chinese footer');
+    }
+
+    const pceEn = renderGeneratedCoverSvg({
+      id: 93079,
+      slug: 'how-much-can-one-pce-rewrite-2027-research',
+      title: 'November PCE Remains 3.8% Year-over-Year — What About 2027?',
+      locale: 'en',
+    });
+    if (!pceEn.svg.includes('How much can one PCE rewrite') || !pceEn.svg.includes('November headline PCE') || pceEn.svg.includes('11 月整体 PCE') || pceEn.svg.includes('一次 PCE')) {
+      throw new Error('English PCE cover missing English title or labels');
+    }
+    if (!samirEn.svg.includes('Largest') || samirEn.svg.includes('the One With the Most…')) {
+      throw new Error('English Samir cover truncated the stored English title');
+    }
+
+    const atlasEn = renderGeneratedCoverSvg({
+      id: 93067,
+      slug: 'bitcoin-falls-back-to-47000-market-reprices-cooling-expectations-atlas',
+      title: 'Bitcoin Falls Back to $47,000 as the Market Reprices Cooling Expectations',
+      locale: 'en',
+    });
+    if (!atlasEn.svg.includes('The market is repricing cooling expectations') || atlasEn.svg.includes('市场重新定价的是降温预期')) {
+      throw new Error('English Atlas cover still uses the Chinese subtitle');
+    }
+
+    if (localizedCoverTitle({ title: '中文标题', title_en: 'English title' }, 'en') !== 'English title') {
+      throw new Error('English cover title did not use stored title_en');
+    }
+    if (localizedCoverTitle({ title: '中文标题', title_en: 'English title' }, 'zh') !== '中文标题') {
+      throw new Error('Chinese cover title changed');
+    }
+    if (localizedCoverTitle({ title: '中文标题' }, 'en') !== '中文标题') {
+      throw new Error('English cover should keep the stored title when title_en is missing');
+    }
+    if (generatedCoverPath('samir-slug', { locale: 'en' }) !== '/api/covers?slug=samir-slug&locale=en') {
+      throw new Error('English cover path missing locale');
+    }
+    if (generatedCoverPath('samir-slug', { dark: true, locale: 'en' }) !== '/api/covers?slug=samir-slug&dark=1&locale=en') {
+      throw new Error('English homepage cover path missing locale');
     }
     console.log('cover copy ok');
   `;

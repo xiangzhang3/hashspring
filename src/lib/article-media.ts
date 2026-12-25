@@ -28,10 +28,10 @@ const BODY_FIGURES: Record<
   },
 };
 
-export function resolveCoverImage(slug: string, coverImage?: string | null): string {
+export function resolveCoverImage(slug: string, coverImage?: string | null, locale?: string): string {
   const stored = (coverImage || '').trim();
   if (stored && !isRejectedBlueCover(stored)) return stored;
-  return generatedCoverPath(slug);
+  return generatedCoverPath(slug, { locale });
 }
 
 function isRejectedBlueCover(src: string): boolean {
