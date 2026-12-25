@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
+import { publicExcerptForLocale, publicTitleForLocale, usablePublicText } from '@/lib/article-english';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
@@ -58,11 +59,11 @@ export async function GET(request: NextRequest) {
       const title = locale === 'zh'
         ? (row.title_zh || row.title)
         : locale === 'fil'
-        ? (row.title_fil || row.title_en || row.title)
-        : (row.title_en || row.title);
+        ? (usablePublicText(row.title_fil, 'fil') || usablePublicText(row.title_en, 'fil') || usablePublicText(row.title, 'fil'))
+        : (usablePublicText(row.title_en, 'en') || usablePublicText(row.title, 'en'));
       const desc = locale === 'zh'
         ? (row.description_zh || row.description_en || row.description || '')
-        : (row.description_en || row.description_zh || row.description || '');
+        : (usablePublicText(row.description_en, locale) || usablePublicText(row.description, locale));
       const slug = (row.title_en || row.title || '')
         .toLowerCase()
         .replace(/[^a-z0-9\s-]/g, '')
@@ -89,16 +90,8 @@ export async function GET(request: NextRequest) {
     const articleRows = articleRes.ok ? await articleRes.json() : [];
 
     const articleResults = (articleRows || []).map((row: any) => {
-      const title = locale === 'zh'
-        ? (row.title || row.title_en)
-        : locale === 'fil'
-        ? (row.title_fil || row.title_en || row.title)
-        : (row.title_en || row.title);
-      const desc = locale === 'zh'
-        ? (row.excerpt || row.excerpt_en || '')
-        : locale === 'fil'
-        ? (row.excerpt_fil || row.excerpt_en || row.excerpt || '')
-        : (row.excerpt_en || row.excerpt || '');
+      const title = publicTitleForLocale(row, locale);
+      const desc = publicExcerptForLocale(row, locale);
 
       return {
         id: row.slug,

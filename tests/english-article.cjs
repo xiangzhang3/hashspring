@@ -15,7 +15,7 @@ const chinese = {
   content_html_en: '',
   cover_image: '',
   category: 'analysis',
-  author: 'Samir',
+  author: '特约作者Samir',
   tags: ['分析'],
   locale: 'zh',
   source: 'HashSpring',
@@ -50,7 +50,15 @@ const englishSource = {
   source: 'coindesk',
 };
 
-const rows = [chinese, stored, englishSource];
+const extraFeed = [94, 95].map((id) => ({
+  ...stored,
+  id,
+  slug: 'samir-feed-fixture-' + id,
+  title_en: 'Samir feed fixture ' + id,
+  published_at: '2026-12-23T00:00:00.000Z',
+}));
+
+const rows = [chinese, stored, englishSource, ...extraFeed];
 
 function matchArticle(url) {
   const parsed = new URL(url, 'http://localhost');
@@ -124,6 +132,12 @@ db.listen(34732, '127.0.0.1', async () => {
     assert.match(storedHtml, /Guest author Samir argues/);
     assert.doesNotMatch(storedHtml, /链上美股也不能用一个成交额概括/);
     assert.match(storedHtml, /The issuer with the most listings is not the largest/);
+    assert.match(storedHtml, /#(?:<!-- -->)?Analysis/);
+    assert.doesNotMatch(storedHtml, /#(?:<!-- -->)?分析/);
+    assert.doesNotMatch(storedHtml, /特约作者/);
+    assert.match(storedHtml, /Samir/);
+    assert.match(storedHtml, /keywords" content="Analysis"/);
+    assert.match(storedHtml, /article:tag" content="Analysis"/);
 
     const sourceHtml = await (await fetch(host + '/en/analysis/' + englishSource.slug)).text();
     assert.match(sourceHtml, /Bitcoin traders clung to hedges/);
@@ -131,6 +145,21 @@ db.listen(34732, '127.0.0.1', async () => {
     const zhHtml = await (await fetch(host + '/zh/analysis/' + chinese.slug)).text();
     assert.match(zhHtml, /链上美股有九家发行方/);
     assert.match(zhHtml, /链上美股也不能用一个成交额概括/);
+    assert.match(zhHtml, /#(?:<!-- -->)?分析/);
+    assert.doesNotMatch(zhHtml, /特约作者/);
+    assert.match(zhHtml, /Samir/);
+
+    const listEn = await (await fetch(host + '/en/analysis')).text();
+    assert.match(listEn, /Samir/);
+    assert.doesNotMatch(listEn, /特约作者/);
+    assert.doesNotMatch(listEn, />分析</);
+    assert.match(listEn, />Analysis</);
+    assert.match(listEn, /There Are Nine Issuers of On-Chain US Stocks/);
+    assert.doesNotMatch(listEn, /链上美股有九家发行方/);
+
+    const listZh = await (await fetch(host + '/zh/analysis')).text();
+    assert.match(listZh, />分析</);
+    assert.doesNotMatch(listZh, /特约作者/);
 
     console.log('English article page fixture checks passed');
   } catch (error) {

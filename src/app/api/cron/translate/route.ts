@@ -189,7 +189,7 @@ async function translateFlashEn(stats: { flash_en: number; errors: number }) {
 
 async function translateFlashFil(stats: { flash_fil: number; errors: number }) {
   const flashNeedFil: any[] = await supabaseGet('flash_news', {
-    select: 'id,content_hash,title,title_en,title_zh,body_en,body_zh,body_fil',
+    select: 'id,content_hash,title,title_en,title_zh,description_en,body_en,body_zh,body_fil',
     title_fil: 'is.null',
     title_en: 'not.is.null',
     order: 'pub_date.desc',
@@ -200,8 +200,8 @@ async function translateFlashFil(stats: { flash_fil: number; errors: number }) {
     const batch = flashNeedFil.slice(i, i + TRANSLATE_BATCH);
     const items = batch.map((row: any) => ({
       id: String(row.id),
-      title: row.title || row.title_zh || '',
-      content: (row.body_zh || row.body_en || '').slice(0, 1500),
+      title: row.title_en || '',
+      content: (row.body_en || row.description_en || '').slice(0, 1500),
     }));
 
     try {
@@ -245,8 +245,8 @@ async function translateArticleFil(stats: { article_fil: number; errors: number 
     const batch = articlesNeedFil.slice(i, i + TRANSLATE_BATCH);
     const items = batch.map((article: any) => ({
       id: String(article.id),
-      title: article.title || '',
-      content: (article.excerpt || article.excerpt_en || '').slice(0, 1500),
+      title: article.title_en || '',
+      content: (article.excerpt_en || '').slice(0, 1500),
     }));
 
     try {
