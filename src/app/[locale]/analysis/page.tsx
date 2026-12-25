@@ -190,20 +190,20 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div>
           {featured && (
-            <section className="mb-10 grid gap-5 border-b border-[var(--border-color)] pb-8 lg:grid-cols-[minmax(0,1.45fr)_280px]">
+            <section className="mb-6 grid gap-5 border-b border-[var(--border-color)] pb-5 lg:grid-cols-[minmax(0,1.45fr)_280px]">
               <Link
                 href={`/${locale}/analysis/${featured.slug}`}
                 className="group overflow-hidden rounded-2xl border border-[var(--border-color)] bg-white"
               >
-                <div className="relative aspect-[16/9] overflow-hidden bg-[#f4efe6]">
+                <div className="relative aspect-[16/9] overflow-hidden bg-[#f4efe6] xl:aspect-[12/5]">
                   <img
                     src={generatedCoverPath(featured.slug)}
                     alt={featured.title}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
                   />
                 </div>
-                <div className="p-6 md:p-7">
-                  <div className="mb-4 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[#8a6232]">
+                <div className="px-4 py-4 md:px-5 md:py-4">
+                  <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[#8a6232]">
                     <span className="rounded-full border border-[#c4a15a]/40 bg-[#c4a15a]/15 px-3 py-1">
                       {isEn ? 'Featured' : '精选'}
                     </span>
@@ -211,13 +211,13 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                       {getSourceLabel(featured, locale)}
                     </span>
                   </div>
-                  <h2 className="text-[1.9rem] font-semibold leading-[1.04] tracking-tight text-[var(--text-primary)] transition-colors group-hover:text-[#8a6232] md:text-[2.5rem]">
+                  <h2 className="text-[1.35rem] font-semibold leading-snug tracking-tight text-[var(--text-primary)] transition-colors group-hover:text-[#8a6232] md:text-[1.5rem] xl:text-[1.65rem]">
                     {featured.title}
                   </h2>
-                  <p className="mt-4 line-clamp-4 text-sm leading-7 text-[var(--text-secondary)] md:text-[15px]">
+                  <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--text-secondary)] md:text-[15px]">
                     {cleanExcerpt(featured.excerpt)}
                   </p>
-                  <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
+                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-[var(--text-secondary)]">
                     <span>{displayAuthorName(featured.author) || (isEn ? 'HashSpring Desk' : 'HashSpring 编辑部')}</span>
                     <span>{formatDateByLocale(featured.published_at, locale)}</span>
                     <span>{getReadLabel(featured, locale)}</span>
@@ -228,30 +228,30 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                 </div>
               </Link>
 
-              <div className="rounded-[24px] border border-[var(--border-color)] bg-[var(--bg-secondary)] p-5">
-                <div className="mb-4 flex items-center justify-between">
+              <div className="rounded-[24px] border border-[var(--border-color)] bg-[var(--bg-secondary)] p-4">
+                <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold uppercase tracking-[0.16em] text-[var(--text-primary)]">
                     {isEn ? 'Latest Analysis' : '最新分析'}
                   </h3>
                   <span className="text-xs text-[var(--text-secondary)]">{totalCount > 0 ? totalCount : articles.length} {isEn ? 'total' : '篇'}</span>
                 </div>
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {topColumn.map((article, index) => (
                     <Link
                       key={article.id}
                       href={`/${locale}/analysis/${article.slug}`}
-                      className="group block border-t border-[var(--border-color)] pt-4 first:border-t-0 first:pt-0"
+                      className="group block border-t border-[var(--border-color)] pt-3 first:border-t-0 first:pt-0"
                     >
-                      <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.16em] text-[#8a6232]">
+                      <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#8a6232]">
                         {String(index + 1).padStart(2, '0')}
                       </div>
                       <h4 className="text-base font-semibold leading-6 text-[var(--text-primary)] transition-colors group-hover:text-[#8a6232]">
                         {article.title}
                       </h4>
-                      <p className="mt-2 line-clamp-2 text-sm leading-6 text-[var(--text-secondary)]">
+                      <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-[var(--text-secondary)]">
                         {cleanExcerpt(article.excerpt)}
                       </p>
-                      <div className="mt-2 text-xs text-[var(--text-secondary)]">
+                      <div className="mt-1.5 text-xs text-[var(--text-secondary)]">
                         {formatDateByLocale(article.published_at, locale)}
                       </div>
                     </Link>
