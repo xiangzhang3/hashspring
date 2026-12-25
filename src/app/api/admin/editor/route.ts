@@ -6,6 +6,8 @@ import {parseCommand,validateCopy} from '@/lib/editor';
 import {editorialNames,displayAuthorName,stripContributorPrefixFromText} from '@/lib/authors';
 import {generateSeoSlug} from '@/lib/seo';
 import {revalidatePath} from 'next/cache';
+import {englishExcerptFromBody,englishHtmlFromText} from '@/lib/article-english';
+import {ensureArticleEnglishBySlug} from '@/lib/server/article-translate';
 
 const fail=(error:string,status=400)=>NextResponse.json({error},{status});
 const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
@@ -57,12 +59,27 @@ export async function POST(req:NextRequest){
       content:stripContributorPrefixFromText(copy.content),
       content_en:stripContributorPrefixFromText(copy.content_en),
     };
+    const englishFields={
+      title_en:storedCopy.title_en,
+      excerpt_en:englishExcerptFromBody(storedCopy.content_en),
+      content_en:storedCopy.content_en,
+      content_html_en:englishHtmlFromText(storedCopy.content_en),
+    };
+    const persistEnglish=async(slug:string)=>{
+      try{
+        await fetch(base+'articles?slug=eq.'+encodeURIComponent(slug),{method:'PATCH',headers,body:JSON.stringify(englishFields)});
+        await ensureArticleEnglishBySlug(slug);
+      }catch(error){
+        console.error('[editor] English persist failed', slug, error instanceof Error?error.message:error);
+      }
+    };
     if(input.original){
       if(kind!=='分析'||typeof input.original.slug!=='string'||!input.original.slug) return fail('历史稿须按分析稿更新');
       const r=await fetch(base+'rpc/revise_analysis',{method:'POST',headers,body:JSON.stringify({
         target_slug:input.original.slug,expected_version:input.original.editorial_updated_at||null,draft:storedCopy
       })});
       if(!r.ok || await r.json()!==true)return fail('版本已更改、内容相同或未安装修订表，请重新核对',409);
+      await persistEnglish(input.original.slug);
       const path='/analysis/'+encodeURIComponent(input.original.slug);
       for(const locale of ['zh','en','fil']){
         revalidatePath('/'+locale+path);
@@ -84,7 +101,9 @@ export async function POST(req:NextRequest){
       body_en:storedCopy.content_en,body_zh:storedCopy.content,source:'HashSpring',source_type:'editorial',
       category:'Crypto',level:'blue',link:source,lang:'zh',pub_date:now
     }:{...storedCopy,slug,category:'analysis',author,source:'HashSpring',source_url:source,
-      tags:[kind],locale:'zh',excerpt:storedCopy.content.slice(0,160),excerpt_en:storedCopy.content_en.slice(0,250),
+      tags:[kind],locale:'zh',excerpt:storedCopy.content.slice(0,160),excerpt_en:englishFields.excerpt_en,
+      content_html:storedCopy.content.split(/\n{2,}/).map(paragraph=>paragraph.trim()).filter(Boolean).map(paragraph=>'<p>'+paragraph.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>').join('\n'),
+      content_html_en:englishFields.content_html_en,
       published_at:now,is_published:true,char_count:storedCopy.content.length,read_time:Math.ceil(storedCopy.content.length/500)};
     const table=flash?'flash_news':'articles';
     const id=flash?'content_hash':'slug';
@@ -92,10 +111,12 @@ export async function POST(req:NextRequest){
     if(!result.ok)return fail('写入未确认，请先检查现有稿件',502);
     const inserted=await result.json();
     if(!inserted.length)return fail('该素材已发布或编号冲突，请核对原稿',409);
+    if(!flash) await persistEnglish(slug);
     const path=flash?'flash/'+generateSeoSlug(storedCopy.title_en,record.content_hash!):'analysis/'+slug;
     for(const locale of ['zh','en','fil']){
       revalidatePath('/'+locale);
       revalidatePath('/'+locale+'/'+(flash?'flashnews':'analysis'));
+      if(!flash) revalidatePath('/'+locale+'/analysis/'+encodeURIComponent(slug));
     }
     revalidatePath('/sitemap.xml'); revalidatePath('/news-sitemap.xml');
     return NextResponse.json({path:'/zh/'+path});
