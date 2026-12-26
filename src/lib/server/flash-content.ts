@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import type { FlashItem } from '@/components/FlashFeed';
 import { extractShortHash, generateSeoSlug } from '@/lib/seo';
 import { supabaseSelect } from '@/lib/server/supabase';
-import { pickLocalizedBody, pickLocalizedExcerpt, pickLocalizedTitle, chineseBodyNeedsTranslation } from '@/lib/flash-body';
+import { pickLocalizedBody, pickLocalizedExcerpt, pickLocalizedTitle, chineseBodyNeedsTranslation, isMostlyChinese } from '@/lib/flash-body';
 import { hasChinese } from '@/lib/brief-size';
 import { requestTranslation } from '@/lib/api/translation-provider';
 
@@ -90,6 +90,7 @@ function localizedBody(row: FlashRow, locale: string): string {
           ? row.body_fil || row.body_en || ''
           : row.body_en || '',
     );
+    if (locale !== 'zh' && isMostlyChinese(body)) body = '';
   }
   if (!body && (row.analysis || row.comment)) {
     const fallback = [row.analysis, row.comment].filter(Boolean).join('\n\n');

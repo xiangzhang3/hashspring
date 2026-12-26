@@ -54,4 +54,21 @@ assert.equal(
   storedEnglishExcerpt.description_en,
 );
 
+const englishBodyWithChineseName = {
+  ...recentChineseSourceRow,
+  body_en: 'PANews, December 25 — Vitalik commented on the bilingual poem and compared it with the Xuanji Tu (璇玑图).',
+};
+assert.equal(pickLocalizedBody(englishBodyWithChineseName, 'en'), englishBodyWithChineseName.body_en);
+assert.match(pickLocalizedExcerpt(englishBodyWithChineseName, 'en'), /Vitalik commented/);
+
+const chineseEnglishBody = {
+  ...recentChineseSourceRow,
+  title_en: 'Important News from Last Night and This Morning (December 25 - December 26)',
+  body_en: '某钱包数小时内从Coinbase提取约8000万美元资产，兑换3.8万枚ETH及1870万枚DAI。过去数小时内，某钱包从Coinbase提取约8000万美元资产，其中主要为USDC。',
+};
+assert.equal(pickLocalizedTitle(chineseEnglishBody, 'en'), chineseEnglishBody.title_en);
+assert.equal(pickLocalizedBody(chineseEnglishBody, 'en'), '');
+assert.equal(pickLocalizedExcerpt(chineseEnglishBody, 'en'), '');
+assert.equal(pickLocalizedBody(chineseEnglishBody, 'zh'), chineseEnglishBody.body_zh);
+
 console.log('flash locale pickers passed');

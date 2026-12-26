@@ -1,5 +1,5 @@
 import {hasChinese} from '@/lib/brief-size';
-import {pickLocalizedBody, pickLocalizedExcerpt, pickLocalizedTitle, chineseBodyNeedsTranslation} from '@/lib/flash-body';
+import {pickLocalizedBody, pickLocalizedExcerpt, pickLocalizedTitle, chineseBodyNeedsTranslation, isMostlyChinese} from '@/lib/flash-body';
 import {recoveredFlash} from '@/lib/recovered';
 import {lookupArchive} from '@/lib/flash-lookup';
 import {generateSeoSlug} from '@/lib/seo';
@@ -875,6 +875,7 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
           ? (row.body_fil || row.body_en || '')
           : (row.body_en || '');
         body = sanitizeBody(body);
+        if (locale !== 'zh' && isMostlyChinese(body)) body = '';
       }
       if (!body && (row.analysis || row.comment)) {
         const parts = [];
@@ -1018,6 +1019,7 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
         ? (row.body_fil || row.body_en || '')
         : (row.body_en || '');
       body = sanitizeBody(body);
+      if (locale !== 'zh' && isMostlyChinese(body)) body = '';
     }
     if (!body && (row.analysis || row.comment)) {
       const parts = [];
@@ -1272,8 +1274,8 @@ export async function GET(request: NextRequest) {
     } else {
       flashItems = flashItems.map((item) => ({
         ...item,
-        description: item.description && hasChinese(item.description) ? undefined : item.description,
-        body: item.body && hasChinese(item.body) ? undefined : item.body,
+        description: item.description && isMostlyChinese(item.description) ? undefined : item.description,
+        body: item.body && isMostlyChinese(item.body) ? undefined : item.body,
       }));
     }
 
