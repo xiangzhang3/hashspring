@@ -1,5 +1,5 @@
 import {hasChinese} from '@/lib/brief-size';
-import {pickLocalizedBody, chineseBodyNeedsTranslation} from '@/lib/flash-body';
+import {pickLocalizedBody, pickLocalizedExcerpt, pickLocalizedTitle, chineseBodyNeedsTranslation} from '@/lib/flash-body';
 import {recoveredFlash} from '@/lib/recovered';
 import {lookupArchive} from '@/lib/flash-lookup';
 import {generateSeoSlug} from '@/lib/seo';
@@ -861,10 +861,6 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
     if (!rows || rows.length === 0) return null;
 
     let items: FlashItem[] = rows.map(row => {
-      // 提取干净的摘要（去掉原文来源标记，限制120字符）
-      let desc = (row[`description_${locale}` as keyof typeof row] || row.description || '').split('\n\n📰')[0].trim();
-      if (desc.length > 120) desc = desc.slice(0, 117) + '...';
-
       // SEO 友好的 slug ID：用英文标题生成可读 URL
       const titleForSlug = row.title_en || row.title || '';
       const seoSlug = generateSeoSlug(titleForSlug, row.content_hash);
@@ -876,23 +872,28 @@ async function fetchFromSupabase(locale: string, categoryFilter: string | null, 
         body = locale === 'zh'
           ? (row.body_zh || row.body_en || '')
           : locale === 'fil'
-          ? (row.body_fil || row.body_en || row.body_zh || '')
-          : (row.body_en || row.body_zh || '');
+          ? (row.body_fil || row.body_en || '')
+          : (row.body_en || '');
         body = sanitizeBody(body);
       }
       if (!body && (row.analysis || row.comment)) {
         const parts = [];
         if (row.analysis) parts.push(row.analysis);
         if (row.comment) parts.push(row.comment);
-        body = parts.join('\n\n');
+        const fallback = parts.join('\n\n');
+        if (locale === 'zh' || !hasChinese(fallback)) body = fallback;
       }
+
+      // 提取干净的摘要。英文页在 description_en 为空时改用英文正文，不回退到中文 description。
+      let desc = pickLocalizedExcerpt(row, locale, body);
+      if (desc.length > 120) desc = desc.slice(0, 117) + '...';
 
       return {
         id: seoSlug,
         level: (row.level === 'red' || row.level === 'orange' || row.level === 'blue') ? row.level : 'blue',
         publishedAt: row.pub_date,
     time: relativeTime(row.pub_date, locale),
-        title: cleanTitle(locale === 'zh' ? (row.title_zh || row.title) : locale === 'fil' ? (row.title_fil || row.title_en || row.title) : (row.title_en || row.title)),
+        title: cleanTitle(pickLocalizedTitle(row, locale)) || seoSlug,
         description: desc || undefined,
         body: body || undefined,
         analysis: row.analysis || undefined,
@@ -1013,17 +1014,20 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
     if (!body) {
       body = locale === 'zh'
         ? (row.body_zh || row.body_en || '')
-        : (row.body_en || row.body_zh || '');
+        : locale === 'fil'
+        ? (row.body_fil || row.body_en || '')
+        : (row.body_en || '');
       body = sanitizeBody(body);
     }
     if (!body && (row.analysis || row.comment)) {
       const parts = [];
       if (row.analysis) parts.push(row.analysis);
       if (row.comment) parts.push(row.comment);
-      body = parts.join('\n\n');
+      const fallback = parts.join('\n\n');
+      if (locale === 'zh' || !hasChinese(fallback)) body = fallback;
     }
 
-    let desc = (row[`description_${locale}` as keyof typeof row] || row.description || '').split('\n\n📰')[0].trim();
+    let desc = pickLocalizedExcerpt(row, locale, body);
     if (desc.length > 120) desc = desc.slice(0, 117) + '...';
 
     return {
@@ -1031,7 +1035,7 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
       level: (row.level === 'red' || row.level === 'orange' || row.level === 'blue') ? row.level : 'blue',
       publishedAt: row.pub_date,
     time: relativeTime(row.pub_date, locale),
-      title: cleanTitle(locale === 'zh' ? (row.title_zh || row.title) : locale === 'fil' ? (row.title_fil || row.title_en || row.title) : (row.title_en || row.title)),
+      title: cleanTitle(pickLocalizedTitle(row, locale)) || seoSlug,
       description: desc || undefined,
       body: body || undefined,
       analysis: row.analysis || undefined,
@@ -1264,6 +1268,12 @@ export async function GET(request: NextRequest) {
         ...item,
         body: translations[index] || item.body,
         description: (translations[index] || item.description || '').slice(0, 120),
+      }));
+    } else {
+      flashItems = flashItems.map((item) => ({
+        ...item,
+        description: item.description && hasChinese(item.description) ? undefined : item.description,
+        body: item.body && hasChinese(item.body) ? undefined : item.body,
       }));
     }
 
