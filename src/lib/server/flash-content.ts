@@ -4,7 +4,8 @@ import { NextRequest } from 'next/server';
 import type { FlashItem } from '@/components/FlashFeed';
 import { extractShortHash, generateSeoSlug } from '@/lib/seo';
 import { supabaseSelect } from '@/lib/server/supabase';
-import { pickLocalizedBody, chineseBodyNeedsTranslation } from '@/lib/flash-body';
+import { pickLocalizedBody, pickLocalizedExcerpt, pickLocalizedTitle, chineseBodyNeedsTranslation, isMostlyChinese } from '@/lib/flash-body';
+import { hasChinese } from '@/lib/brief-size';
 import { requestTranslation } from '@/lib/api/translation-provider';
 
 export type FlashLookup =
@@ -76,20 +77,24 @@ function relativeTime(pubDate: string, locale: string): string {
 }
 
 function localizedTitle(row: FlashRow, locale: string): string {
-  if (locale === 'zh') return cleanTitle(row.title_zh || row.title || row.title_en || '');
-  if (locale === 'fil') return cleanTitle(row.title_fil || row.title_en || row.title || '');
-  return cleanTitle(row.title_en || row.title || '');
+  return cleanTitle(pickLocalizedTitle(row, locale));
 }
 
 function localizedBody(row: FlashRow, locale: string): string {
   let body = sanitizeBody(pickLocalizedBody(row, locale));
   if (!body) {
     body = sanitizeBody(
-      locale === 'zh' ? row.body_zh || row.body_en || '' : row.body_en || row.body_zh || '',
+      locale === 'zh'
+        ? row.body_zh || row.body_en || ''
+        : locale === 'fil'
+          ? row.body_fil || row.body_en || ''
+          : row.body_en || '',
     );
+    if (locale !== 'zh' && isMostlyChinese(body)) body = '';
   }
   if (!body && (row.analysis || row.comment)) {
-    body = [row.analysis, row.comment].filter(Boolean).join('\n\n');
+    const fallback = [row.analysis, row.comment].filter(Boolean).join('\n\n');
+    if (locale === 'zh' || !hasChinese(fallback)) body = fallback;
   }
   return body;
 }
@@ -143,7 +148,9 @@ async function localizeZhItems(items: FlashItem[], locale: string): Promise<Flas
 export function flashRowToItem(row: FlashRow, locale: string): FlashItem {
   const seoSlug = generateSeoSlug(row.title_en || row.title || '', row.content_hash || '');
   const body = localizedBody(row, locale);
-  let desc = (body || row.description || '').split('\n\n📰')[0].trim();
+  let desc = locale === 'zh'
+    ? (body || row.description_zh || row.description || '').split('\n\n📰')[0].trim()
+    : pickLocalizedExcerpt(row, locale, body);
   if (desc.length > 160) desc = `${desc.slice(0, 157)}...`;
   const level = row.level === 'red' || row.level === 'orange' || row.level === 'blue' ? row.level : 'blue';
   return {
