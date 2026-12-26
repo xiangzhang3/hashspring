@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { requestTranslation } from '@/lib/api/translation-provider';
 import {
   PRIORITY_ENGLISH_BACKFILL_SLUGS,
@@ -11,9 +12,9 @@ import {
 
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || '';
-const ARTICLE_TRANSLATE_LIMIT = 8;
+const ARTICLE_TRANSLATE_LIMIT = 3;
 const ARTICLE_SELECT =
-  'id,slug,title,excerpt,content,content_html,title_en,excerpt_en,content_en,content_html_en,locale,source,published_at';
+  'id,slug,title,excerpt,content,content_html,title_en,excerpt_en,content_en,content_html_en,locale,source,published_at,is_published,category,author';
 
 export interface ArticleEnglishRow {
   id: number;
@@ -28,6 +29,10 @@ export interface ArticleEnglishRow {
   content_html_en?: string | null;
   locale?: string | null;
   source?: string | null;
+  published_at?: string | null;
+  is_published?: boolean | null;
+  category?: string | null;
+  author?: string | null;
 }
 
 export interface ArticleTranslateStats {
@@ -36,6 +41,8 @@ export interface ArticleTranslateStats {
   errors: number;
   remainingPriority: number;
 }
+
+const inflight = new Map<string, Promise<'stored' | 'translated' | 'skipped'>>();
 
 function headers() {
   return {
@@ -82,6 +89,24 @@ function parseTranslationJson(text: string): { title_en: string; excerpt_en: str
   return { title_en, excerpt_en, content_en };
 }
 
+function revalidateArticleEnglish(slug: string) {
+  try {
+    for (const locale of ['zh', 'en', 'fil']) {
+      revalidatePath(`/${locale}/analysis/${encodeURIComponent(slug)}`);
+      revalidatePath(`/${locale}/analysis`);
+      revalidatePath(`/${locale}`);
+    }
+    revalidatePath('/sitemap.xml');
+  } catch (error) {
+    console.error('[Translate] Revalidate failed:', slug, error instanceof Error ? error.message : error);
+  }
+}
+
+export function articleEnglishIsComplete(article: ArticleEnglishRow): boolean {
+  if (article.is_published === false) return false;
+  return isEnglishSourceArticle(article) || hasStoredEnglishBody(article);
+}
+
 export async function translateArticleToEnglish(article: ArticleEnglishRow): Promise<{
   title_en: string;
   excerpt_en: string;
@@ -123,27 +148,95 @@ export async function saveArticleEnglish(
     content_en: english.content_en,
     content_html_en: english.content_html_en || englishHtmlFromText(english.content_en),
   });
+  revalidateArticleEnglish(article.slug);
 }
 
-export async function ensureArticleEnglishBySlug(slug: string): Promise<'stored' | 'translated' | 'skipped'> {
-  if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Missing database config');
+async function readArticleBySlug(slug: string): Promise<ArticleEnglishRow | undefined> {
   const rows = await supabaseGet({
     select: ARTICLE_SELECT,
     slug: `eq.${slug}`,
     limit: '1',
   });
-  const article = rows[0];
+  return rows[0];
+}
+
+async function ensureArticleEnglishBySlugNow(slug: string): Promise<'stored' | 'translated' | 'skipped'> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Missing database config');
+  const article = await readArticleBySlug(slug);
   if (!article) return 'skipped';
+  if (article.is_published === false) return 'skipped';
   if (isEnglishSourceArticle(article)) return 'skipped';
-  if (hasStoredEnglishBody(article)) {
+  if (hasStoredEnglishBody(article) && (article.title_en || '').trim()) {
+    const patch: Record<string, string> = {};
     if (!(article.content_html_en || '').trim() && (article.content_en || '').trim()) {
-      await supabasePatch(article.id, { content_html_en: englishHtmlFromText(article.content_en || '') });
+      patch.content_html_en = englishHtmlFromText(article.content_en || '');
+    }
+    if (!(article.excerpt_en || '').trim() && (article.content_en || '').trim()) {
+      patch.excerpt_en = englishExcerptFromBody(article.content_en || '');
+    }
+    if (Object.keys(patch).length) {
+      await supabasePatch(article.id, patch);
+      revalidateArticleEnglish(article.slug);
     }
     return 'stored';
   }
   const english = await translateArticleToEnglish(article);
   await saveArticleEnglish(article, english);
   return 'translated';
+}
+
+export async function ensureArticleEnglishBySlug(slug: string): Promise<'stored' | 'translated' | 'skipped'> {
+  const existing = inflight.get(slug);
+  if (existing) return existing;
+  const job = ensureArticleEnglishBySlugNow(slug).finally(() => {
+    inflight.delete(slug);
+  });
+  inflight.set(slug, job);
+  return job;
+}
+
+export function scheduleArticleEnglishTranslation(slug: string) {
+  if (!slug) return;
+  void ensureArticleEnglishBySlug(slug).catch((error) => {
+    console.error('[Translate] Immediate article English failed:', slug, error instanceof Error ? error.message : error);
+  });
+}
+
+export function detectPublishedArticleMissingEnglish(article: {
+  slug?: string | null;
+  is_published?: boolean | null;
+  title?: string | null;
+  excerpt?: string | null;
+  content?: string | null;
+  content_html?: string | null;
+  title_en?: string | null;
+  excerpt_en?: string | null;
+  content_en?: string | null;
+  content_html_en?: string | null;
+  locale?: string | null;
+}) {
+  if (!article?.slug || article.is_published === false) return;
+  if (isEnglishSourceArticle(article)) return;
+  if (hasStoredEnglishBody(article) && (article.title_en || '').trim()) return;
+  const bodyFieldsPresent = article.content_en !== undefined || article.content_html_en !== undefined;
+  if (!bodyFieldsPresent && (article.title_en || '').trim()) return;
+  scheduleArticleEnglishTranslation(article.slug);
+}
+
+export async function completePublishedArticleEnglish(slug: string): Promise<ArticleEnglishRow> {
+  await ensureArticleEnglishBySlug(slug);
+  const article = await readArticleBySlug(slug);
+  if (!article) throw new Error('Published article was not found for English translation');
+  if (article.is_published === false) throw new Error('Refusing to complete English for an unpublished draft');
+  if (!articleEnglishIsComplete(article)) {
+    throw new Error('English body is still missing after translation');
+  }
+  if (!(article.title_en || '').trim() || !(article.excerpt_en || '').trim() || !(article.content_html_en || '').trim()) {
+    if (isEnglishSourceArticle(article)) return article;
+    throw new Error('English title, excerpt, or HTML is still missing after translation');
+  }
+  revalidateArticleEnglish(slug);
+  return article;
 }
 
 async function fetchPriorityArticles(): Promise<ArticleEnglishRow[]> {
@@ -167,7 +260,10 @@ async function fetchRecentMissingEnglish(limit: number): Promise<ArticleEnglishR
   });
 }
 
-export async function translateMissingArticleEnglish(limit = ARTICLE_TRANSLATE_LIMIT): Promise<ArticleTranslateStats> {
+export async function translateMissingArticleEnglish(
+  limit = ARTICLE_TRANSLATE_LIMIT,
+  deadlineMs = Date.now() + 150000,
+): Promise<ArticleTranslateStats> {
   const stats: ArticleTranslateStats = { translated: 0, skipped: 0, errors: 0, remainingPriority: 0 };
   const seen = new Set<number>();
   const queue: ArticleEnglishRow[] = [];
@@ -197,6 +293,7 @@ export async function translateMissingArticleEnglish(limit = ARTICLE_TRANSLATE_L
   }
 
   for (const article of queue.slice(0, limit)) {
+    if (Date.now() >= deadlineMs) break;
     try {
       const english = await translateArticleToEnglish(article);
       await saveArticleEnglish(article, english);
@@ -210,5 +307,24 @@ export async function translateMissingArticleEnglish(limit = ARTICLE_TRANSLATE_L
     }
   }
 
+  return stats;
+}
+
+export async function translatePublishedArticleSlugs(slugs: string[]): Promise<ArticleTranslateStats> {
+  const stats: ArticleTranslateStats = { translated: 0, skipped: 0, errors: 0, remainingPriority: 0 };
+  for (const slug of slugs.slice(0, 5)) {
+    try {
+      const result = await ensureArticleEnglishBySlug(slug);
+      if (result === 'translated') stats.translated++;
+      else stats.skipped++;
+      const article = await readArticleBySlug(slug);
+      if (article && article.is_published !== false && !articleEnglishIsComplete(article) && !isEnglishSourceArticle(article)) {
+        stats.errors++;
+      }
+    } catch (error) {
+      stats.errors++;
+      console.error('[Translate] Article EN slug failed:', slug, error instanceof Error ? error.message : error);
+    }
+  }
   return stats;
 }

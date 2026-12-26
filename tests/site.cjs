@@ -1,18 +1,52 @@
 const assert=require('node:assert/strict'), http=require('node:http'),{spawn}=require('node:child_process');
 const row={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8',pub_date:new Date().toISOString(),title_en:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',lang:'en',description:'Historical description.',source:'Test',category:'BTC'};
 let posts=0,lastWrite;
+const storedArticles=[{
+  id:1,slug:'test',title:'本地審核',title_en:'Local review',excerpt:'本地測試內容',excerpt_en:'Local review only.',
+  content:'本地測試內容'.repeat(100),content_en:'Local review only. '.repeat(80),
+  content_html:'<p>local</p>',content_html_en:'<p>Local review only.</p>',
+  locale:'zh',category:'analysis',author:'Layla Noor',is_published:true
+}];
 const db=http.createServer((req,res)=>{
  res.setHeader('Content-Type','application/json');
+ if(req.method==='PATCH'){
+   let body='';
+   req.on('data',part=>body+=part);
+   req.on('end',()=>{
+     const patch=JSON.parse(body||'{}');
+     const url=new URL(req.url,'http://localhost');
+     const slugEq=url.searchParams.get('slug');
+     const idEq=url.searchParams.get('id');
+     for(const row of storedArticles){
+       if((slugEq&&slugEq==='eq.'+row.slug)||(idEq&&idEq==='eq.'+row.id)) Object.assign(row,patch);
+     }
+     res.end('');
+   });
+   return;
+ }
  if(req.method==='POST'){
    posts++;
    let body='';
    req.on('data',part=>body+=part);
    req.on('end',()=>{lastWrite=JSON.parse(body);
+   if(req.url.includes('/articles')){
+     const row=Array.isArray(lastWrite)?lastWrite[0]:lastWrite;
+     storedArticles.push({id:storedArticles.length+1,is_published:true,locale:'zh',category:'analysis',...row});
+     res.end(JSON.stringify([{id:storedArticles.length}]));
+     return;
+   }
    res.end(req.url.includes('rpc/revise_analysis')?'true':'[{}]');});
    return;
  }
  const flash=req.url.startsWith('/rest/v1/flash_news');
  if(req.method==='HEAD')res.setHeader('content-range','0-0/'+(flash?12064:4784));
+ if((req.url||'').includes('/articles') && req.method!=='HEAD'){
+   const q=new URL(req.url,'http://localhost').searchParams;
+   const slugEq=q.get('slug');
+   const rows=slugEq&&slugEq.startsWith('eq.')?storedArticles.filter(row=>row.slug===decodeURIComponent(slugEq.slice(3))):storedArticles;
+   res.end(JSON.stringify(rows));
+   return;
+ }
  const q=new URL(req.url,'http://localhost').searchParams;
  const matches=q.has('or') || q.get('content_hash')==='eq.'+row.content_hash || !q.has('content_hash');
  res.end(JSON.stringify(flash&&matches?[row]:[]));

@@ -654,6 +654,23 @@ async function runCycle() {
         reportError('Analysis 发布', error.message, `批次 ${i}-${i + batch.length}，共 ${batch.length} 条`);
       } else {
         writeSuccess += batch.length;
+        const missingEnglish = batch
+          .filter(row => row.is_published && !(row.content_en || '').trim())
+          .map(row => row.slug)
+          .filter(Boolean);
+        if (missingEnglish.length) {
+          const site = (process.env.SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://www.hashspring.com').replace(/\/$/, '');
+          const secret = process.env.CRON_SECRET || '';
+          if (secret) {
+            fetch(site + '/api/cron/translate-articles', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + secret },
+              body: JSON.stringify({ slugs: missingEnglish }),
+            }).catch(err => console.warn('  ⚠️ Analysis English translation trigger failed:', err.message));
+          } else {
+            console.warn('  ⚠️ Analysis English translation skipped: CRON_SECRET is not set');
+          }
+        }
       }
     }
 

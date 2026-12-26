@@ -387,6 +387,8 @@ def main():
             "excerpt_en": excerpt,
             "content": content_text[:10000],
             "content_html": content_html_raw[:20000],
+            "content_en": content_text[:10000],
+            "content_html_en": content_html_raw[:20000],
             "cover_image": "",
             "category": "analysis",
             "author": article.get("author") or source,
