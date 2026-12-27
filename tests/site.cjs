@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'), http=require('node:http'),{spawn}=require('node:child_process');
-const row={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8',pub_date:new Date().toISOString(),title_en:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',lang:'en',description:'Historical description.',source:'Test',category:'BTC'};
+const row={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8',pub_date:new Date().toISOString(),title_en:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',lang:'en',body_en:'Historical report on bitcoin markets and the Coldcard incident. '.repeat(24),description:'Historical description.',source:'Test',category:'BTC'};
 let posts=0,lastWrite;
 const db=http.createServer((req,res)=>{
  res.setHeader('Content-Type','application/json');
@@ -19,15 +19,15 @@ const db=http.createServer((req,res)=>{
 });
 const host='http://127.0.0.1:34721';
 const slugs=['coldcard-exploit-sparks-bitcoin-flight-bullish-crypto-consol-coldcard',row.content_hash,'anthropic-has-a-new-top-ranked-claude-so-why-did-i-7023ffbc','chainflip-users-face-frozen-withdrawals-after-486--5c48d6f5','crypto-fear-and-greed-index-16-days-of-panic-but-i-6c14e364'];
-db.listen(34722,'127.0.0.1',async()=>{
- const app=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','34721','-H','127.0.0.1'],{env:{PATH:process.env.PATH,NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1',SUPABASE_URL:'http://127.0.0.1:34722',SUPABASE_SERVICE_KEY:'local-fixture',ADMIN_PASSWORD:'local-fixture',CRON_SECRET:'fixture'},stdio:'inherit'});
+db.listen(34822,'127.0.0.1',async()=>{
+ const app=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','34721','-H','127.0.0.1'],{env:{PATH:process.env.PATH,NODE_ENV:'production',NEXT_TELEMETRY_DISABLED:'1',SUPABASE_URL:'http://127.0.0.1:34822',SUPABASE_SERVICE_KEY:'local-fixture',ADMIN_PASSWORD:'local-fixture',CRON_SECRET:'fixture'},stdio:'inherit'});
  try{
  for(let i=0;i<80;i++){try{await fetch(host+'/robots.txt');break}catch{await new Promise(r=>setTimeout(r,100))}}
  for(const slug of slugs)for(const lang of ['en','zh','fil']){
    const api=await fetch(host+'/api/flash-news?locale='+lang+'&slug='+slug);
    assert.equal(api.status,200,slug);
    const item=await api.json();
-   assert(item.title && item.body);
+   assert(item.title && item.body, JSON.stringify({lang,slug,item}).slice(0,500));
    const page=await fetch(host+'/'+lang+'/flash/'+slug);
    assert.equal(page.status,200,slug);
    const html=await page.text();

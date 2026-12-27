@@ -42,7 +42,7 @@ export function Ticker() {
   const [x,setX]=useState(0);
   const isLive=!delayed;
   const coins:CoinPrice[]=list.length?list.map(c=>({symbol:SYMBOL_MAP[c.id],name:NAME_MAP[c.id],
-    price:formatPrice(c.current_price),priceRaw:c.current_price,up:c.price_change_percentage_24h>=0,
+    price:c.display_currency==='USDT'?formatPrice(c.current_price)+' USDT':'$'+formatPrice(c.current_price),priceRaw:c.current_price,up:c.price_change_percentage_24h>=0,
     change24h:Math.abs(c.price_change_percentage_24h).toFixed(2),flash:null})):LOADING_COINS;
   useEffect(() => {
     const id = setInterval(() => setX((p) => p - 0.8), 20);
@@ -77,7 +77,7 @@ export function Ticker() {
             <div key={i} className="inline-flex items-center gap-2 px-5 border-r border-gray-800">
               <span className="text-gray-500 text-xs font-bold">{coin.symbol}</span>
               <span className={`text-[13px] font-semibold tabular-nums transition-colors duration-300 ${priceColor}`}>
-                {isLoading ? '—' : `$${coin.price}`}
+                {isLoading ? '—' : coin.price}
               </span>
               {!isLoading && (
                 <span className={`text-xs font-bold tabular-nums ${coin.up ? 'text-green-500' : 'text-red-500'}`}>

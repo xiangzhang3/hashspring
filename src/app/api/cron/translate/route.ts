@@ -1,3 +1,4 @@
+import { englishWords, FLASH_MIN } from '@/lib/brief-size';
 import { requestTranslation } from '@/lib/api/translation-provider';
 import { translateMissingArticleEnglish } from '@/lib/server/article-translate';
 /**
@@ -146,8 +147,8 @@ async function translateFlashZh(stats: { flash_zh: number; errors: number }) {
 
 async function translateFlashEn(stats: { flash_en: number; errors: number }) {
   const flashNeedEn: any[] = await supabaseGet('flash_news', {
-    select: 'id,content_hash,title,title_zh,body_zh,description',
-    title_en: 'is.null',
+    select: 'id,content_hash,title,title_zh,body_zh,description,title_en,body_en',
+    or: '(title_en.is.null,title_en.eq.,body_en.is.null,body_en.eq.)',
     order: 'pub_date.desc',
     limit: String(BATCH_LIMIT),
   });
@@ -164,15 +165,23 @@ async function translateFlashEn(stats: { flash_en: number; errors: number }) {
       const en = await callClaude(items, 'en');
       for (let j = 0; j < batch.length; j++) {
         try {
-          const translated = en[j];
-          if (!translated) {
+          const row = batch[j];
+          const matches = en.filter(item => String(item?.id) === String(row.id));
+          const translated = matches[0];
+          const patch: Record<string, string> = {};
+          if (matches.length !== 1 || typeof translated?.title !== 'string' || !translated.title.trim()) {
             stats.errors++;
             continue;
           }
-          await supabasePatch('flash_news', 'id', String(batch[j].id), {
-            title_en: translated.title,
-            body_en: translated.content,
-          });
+          if (!row.title_en?.trim()) patch.title_en = translated.title.trim();
+          if (!row.body_en?.trim()) {
+            if (typeof translated.content !== 'string' || englishWords(translated.content) < FLASH_MIN) {
+              stats.errors++;
+              continue;
+            }
+            patch.body_en = translated.content;
+          }
+          await supabasePatch('flash_news', 'id', String(row.id), patch);
           stats.flash_en++;
         } catch (error) {
           stats.errors++;
@@ -287,6 +296,17 @@ async function handleTranslate() {
   let articlesNeedFil = 0;
   let articleEnglish = { translated: 0, skipped: 0, errors: 0, remainingPriority: 0 };
 
+  const articleJob = (async () => {
+    try {
+      articleEnglish = await translateMissingArticleEnglish();
+      stats.article_en = articleEnglish.translated;
+      stats.errors += articleEnglish.errors;
+    } catch (error) {
+      stats.errors++;
+      console.error('[Translate] Article EN stage error:', error);
+    }
+  })();
+
   try {
     await translateFlashZh(stats);
   } catch (error) {
@@ -308,14 +328,7 @@ async function handleTranslate() {
     console.error('[Translate] Flash FIL stage error:', error);
   }
 
-  try {
-    articleEnglish = await translateMissingArticleEnglish();
-    stats.article_en = articleEnglish.translated;
-    stats.errors += articleEnglish.errors;
-  } catch (error) {
-    stats.errors++;
-    console.error('[Translate] Article EN stage error:', error);
-  }
+  await articleJob;
 
   try {
     articlesNeedFil = await translateArticleFil(stats);

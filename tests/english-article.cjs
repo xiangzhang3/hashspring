@@ -122,6 +122,10 @@ db.listen(34732, '127.0.0.1', async () => {
     const pendingMs = Date.now() - pendingStarted;
     const pendingHtml = await pendingRes.text();
     assert.equal(pendingRes.status, 200);
+    assert.ok(pendingHtml.includes('href="/zh/analysis/' + chinese.slug + '"'));
+    assert.match(pendingHtml, /Read the original in Chinese/);
+    assert.match(pendingHtml, /name="robots" content="noindex, follow/);
+    assert.doesNotMatch(pendingHtml, /"@type":"NewsArticle"/);
     assert.ok(pendingMs < 8000, 'English page waited too long: ' + pendingMs);
     assert.match(pendingHtml, /There Are Nine Issuers of On-Chain US Stocks/);
     assert.match(pendingHtml, /English version of this analysis is being prepared/);
@@ -130,6 +134,8 @@ db.listen(34732, '127.0.0.1', async () => {
 
     const storedHtml = await (await fetch(host + '/en/analysis/' + stored.slug)).text();
     assert.match(storedHtml, /Guest author Samir argues/);
+    assert.match(storedHtml, /"@type":"NewsArticle"/);
+    assert.doesNotMatch(storedHtml, /Read the original in Chinese|noindex, follow/);
     assert.doesNotMatch(storedHtml, /链上美股也不能用一个成交额概括/);
     assert.match(storedHtml, /The issuer with the most listings is not the largest/);
     assert.match(storedHtml, /#(?:<!-- -->)?Analysis/);

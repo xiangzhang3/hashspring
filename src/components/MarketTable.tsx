@@ -39,7 +39,8 @@ export default function MarketTable({ locale }: { locale: string }) {
     return ((a[sortBy] ?? 0) - (b[sortBy] ?? 0)) * mul;
   });
 
-  const fmt = (n: number) => {
+  const fmt = (n?: number) => {
+    if (n == null) return '—';
     if (n >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
     if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
     if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
@@ -124,7 +125,7 @@ export default function MarketTable({ locale }: { locale: string }) {
           <tbody>
             {sorted.map((coin) => (
               <tr key={coin.id} className="border-b border-[var(--border-color)] hover:bg-[var(--bg-primary)] transition-colors">
-                <td className="px-4 py-3 text-[var(--text-secondary)] tabular-nums">{coin.market_cap_rank}</td>
+                <td className="px-4 py-3 text-[var(--text-secondary)] tabular-nums">{coin.market_cap_rank ?? '—'}</td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
                     {coin.image && <Image src={coin.image} alt={coin.name} width={24} height={24} className="w-6 h-6 rounded-full" />}
@@ -133,7 +134,7 @@ export default function MarketTable({ locale }: { locale: string }) {
                   </div>
                 </td>
                 <td className="px-4 py-3 text-right font-medium text-[var(--text-primary)] tabular-nums">
-                  {fmtPrice(coin.current_price)}
+                  {coin.display_currency ? formatPrice(coin.current_price)+' USDT' : fmtPrice(coin.current_price)}
                 </td>
                 <td className={`px-4 py-3 text-right font-medium tabular-nums ${(coin.price_change_percentage_24h ?? 0) >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                   {(coin.price_change_percentage_24h ?? 0) >= 0 ? '+' : ''}{(coin.price_change_percentage_24h ?? 0).toFixed(2)}%

@@ -125,8 +125,7 @@ function BreadcrumbJsonLd({ locale, title }: { locale: string; title: string }) 
 
 export default async function FlashDetailPage({ params }: { params: { locale: string; id: string } }) {
   const locale = params.locale as Locale;
-  const dict = await getDictionary(locale);
-  const lookup = await getFlashLookup(params.id, locale);
+  const [dict, lookup] = await Promise.all([getDictionary(locale), getFlashLookup(params.id, locale)]);
 
   if (lookup.status === 'missing') {
     notFound();

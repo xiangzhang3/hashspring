@@ -14,7 +14,7 @@ async function refresh(){
   if(pending)return;
   pending=true;
   try{
-    const res=await fetch('/api/prices?type=markets',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+    const res=await fetch('/api/prices?type=display',{cache:'no-store',signal:AbortSignal.timeout(12000)});
     if(!res.ok)throw Error();
     const rows=usable(await res.json());
     if(!rows.length)throw Error();
