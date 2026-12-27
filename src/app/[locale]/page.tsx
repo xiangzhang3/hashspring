@@ -102,22 +102,19 @@ export async function generateMetadata({ params }: { params: { locale: string } 
 export default async function HomePage({ params }: { params: { locale: string } }) {
   const locale = params.locale as Locale;
   if (locale !== 'en' && locale !== 'zh' && locale !== 'fil') notFound();
-  const dict = await getDictionary(locale);
   const isZh = locale === 'zh';
 
-  let rawArticles: Article[] = [];
-  let flashItems: FlashItem[] = [];
-
-  try {
-    [rawArticles, flashItems] = await Promise.all([
-      fetchArticles(9),
-      fetchHomepageFlash(locale, 30),
-    ]);
-  } catch (err) {
-    console.error('[HomePage] Data fetch failed:', err);
-  }
-
-  const articles = await localizeArticleList(rawArticles, locale);
+  const [dict, articles, flashItems] = await Promise.all([
+    getDictionary(locale),
+    fetchArticles(9).then(rows => localizeArticleList(rows, locale)).catch(err => {
+      console.error('[HomePage] Analysis unavailable:', err);
+      return [];
+    }),
+    fetchHomepageFlash(locale, 30).catch(err => {
+      console.error('[HomePage] Flash unavailable:', err);
+      return [];
+    }),
+  ]);
   const leadItems = articles.slice(0, 5).map((article) => ({
     id: article.id,
     slug: article.slug,

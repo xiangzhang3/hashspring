@@ -1,7 +1,10 @@
 export interface Quote {
+  display_currency?: "USDT";
+  price_source?:'lbank'|'coingecko'; quote_currency?:'USDT'; price_usdt?:number;
+  spot_updated_at?:string; usdt_usd?:number; fx_source?:'coingecko';
   id:string; symbol:string; name:string; image:string; last_updated:string;
   current_price:number; price_change_percentage_24h:number;
-  market_cap:number; total_volume:number; market_cap_rank:number;
+  market_cap?:number; total_volume?:number; market_cap_rank?:number;
   price_change_percentage_7d_in_currency?:number;
 }
 export function usable(rows:Quote[], now=Date.now()){

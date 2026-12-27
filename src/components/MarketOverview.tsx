@@ -28,7 +28,7 @@ export default function MarketOverview({ locale }: { locale: string }) {
   const isFil = locale === 'fil';
 
   useEffect(() => {
-    const coins=rows;
+    const coins=rows.filter(c=>!c.display_currency);
     if(!coins.length){setData(null);return}
         // Compute overview from top 50 coins
         const totalMarketCap = coins.reduce((sum: number, c: { market_cap?: number }) => sum + (c.market_cap || 0), 0);

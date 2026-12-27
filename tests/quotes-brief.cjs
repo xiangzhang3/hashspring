@@ -1,12 +1,25 @@
 const assert=require('node:assert/strict'), fs=require('node:fs'), ts=require('typescript');
-let now=Date.now(),calls=0,offline=false;
+let now=Date.now(),calls=0,spotCalls=0,offline=false,mode="normal";
 function load(path){
  const exports={};
  const code=ts.transpileModule(fs.readFileSync('src/'+path+'.ts','utf8'),{compilerOptions:{module:1,target:9}}).outputText;
  new Function('exports','require','Date','fetch',code)(exports,n=>n==='next/server'?require(n):load(n.slice(2)),
- class extends Date{static now(){return now}},async()=>{
+ class extends Date{static now(){return now }},async(url,opts)=>{
+  if(url.includes('openapi.lbank.com')){
+    spotCalls++;
+    assert.equal(opts.headers['ex-timestamp'].length,19);
+    assert.deepEqual(JSON.parse(opts.body),{category:'spot',symbols:['BTCUSDT','ETHUSDT']});
+    if(offline||mode==='timeout')throw Error('timeout');
+    const ts=String(now-(mode==='old'?300000:1000));
+    return Response.json({code:200,data:{list:[
+      {symbol:'btc_usdt',lastPrice:mode==='bad'?'123456':'125',openPrice24:'100',ts},
+      {symbol:'ETHUSDT',lastPrice:'122',openPrice24:'121',ts}
+    ]}});
+  }
   calls++;
-  if(offline)throw Error();
+  if(offline||mode==='onlySpot')throw Error();
+  if(mode!=='normal')return Response.json([row(10000),{...row(10000),id:'ethereum'},{...row(10000),id:'solana'},
+    {...row(10000),id:'tether',current_price:0.99,price_change_percentage_24h:0}]);
   return Response.json([row(10000),{...row(600000),id:'ethereum'}]);
  });
  return exports;
@@ -21,10 +34,31 @@ async function run(){
  const simple=await a.json();
  assert.equal(simple.bitcoin.usd,(await b.json())[0].current_price);
  assert.equal(simple.ethereum,undefined);
+ assert.equal(spotCalls,1);
+ assert.equal(simple.bitcoin.usd,123.45); // missing USDT rate
+ mode='live'; now+=31000;
+ const prices=await (await get('simple')).json();
+ assert.equal(prices.bitcoin.usd,123.75);
+ assert.equal(prices.bitcoin.usd_24h_change,25);
+ assert.equal(prices.ethereum.price_source,'lbank');
+ assert.equal(prices.solana.usd,123.45);
+ assert.equal((await (await get('markets')).json())[0].current_price,prices.bitcoin.usd);
+ for(mode of ['bad','old','timeout']){
+   now+=31000;
+   const fallback=await (await get('simple')).json();
+   assert.equal(fallback.bitcoin.usd,123.45);
+   assert.equal(fallback.ethereum.price_source,mode==='bad'?'lbank':'coingecko');
+ }
  offline=true;now+=40000;
  assert.equal((await get('markets')).headers.get('X-Price-Fresh'),'stale');
  now+=300000;
  assert.equal((await get('simple')).status,503);
+ offline=false;mode='onlySpot';now+=31000;
+ const native=await (await get('display')).json();
+ assert.deepEqual(native.map(row=>[row.id,row.current_price,row.display_currency]),[['bitcoin',125,'USDT'],['ethereum',122,'USDT']]);
+ assert.equal(native[0].market_cap,undefined);
+ assert.equal((await get('simple')).status,503);
+ assert.equal((await get('markets')).status,503);
  const {briefSize,bodyMeetsLengthRule,englishWords,sourceMeasure}=load('lib/brief-size');
  assert.deepEqual([400,900,1900,4000].map(n=>briefSize('新'.repeat(n)).min),[200,300,500,800]);
  assert.equal(sourceMeasure('Bitcoin slips back to $47,000 after inflation data').lang,'en');

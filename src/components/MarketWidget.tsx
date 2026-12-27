@@ -29,7 +29,7 @@ export function MarketWidget({ dict }: { dict: Dictionary }) {
   const {rows,loading,delayed}=useQuotes();
   const list=COINGECKO_IDS.split(',').flatMap(id=>rows.filter(c=>c.id===id));
   const coins:MarketCoin[]=list.map(c=>({s:SYMBOL_MAP[c.id],n:NAME_MAP[c.id],
-    p:formatPrice(c.current_price),pRaw:c.current_price,u:c.price_change_percentage_24h>=0,
+    p:c.display_currency==='USDT'?formatPrice(c.current_price)+' USDT':'$'+formatPrice(c.current_price),pRaw:c.current_price,u:c.price_change_percentage_24h>=0,
     c:Math.abs(c.price_change_percentage_24h).toFixed(2)}));
   // Loading skeleton
   if (loading && coins.length === 0) {
@@ -92,7 +92,7 @@ export function MarketWidget({ dict }: { dict: Dictionary }) {
                 <div className={`font-semibold text-sm tabular-nums transition-colors duration-300 ${
                   coin.flash === 'up' ? 'text-green-500' : coin.flash === 'down' ? 'text-red-500' : ''
                 }`}>
-                  ${coin.p}
+                  {coin.p}
                 </div>
                 <div className={`text-xs font-bold tabular-nums ${coin.u ? 'text-green-500' : 'text-red-500'}`}>
                   {coin.u ? '▲' : '▼'} {coin.c}%

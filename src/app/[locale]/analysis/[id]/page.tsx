@@ -170,7 +170,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       images: [ogImage],
     },
     robots: {
-      index: true,
+      index: !(locale === 'en' && (localizedArticle as Article & { englishPending?: boolean }).englishPending),
       follow: true,
       'max-snippet': -1,
       'max-image-preview': 'large' as const,
@@ -181,10 +181,9 @@ export async function generateMetadata({ params }: { params: { locale: string; i
 
 export default async function AnalysisDetailPage({ params }: { params: { locale: string; id: string } }) {
   const locale = params.locale as Locale;
-  const dict = await getDictionary(locale);
+  const [dict, lookup] = await Promise.all([getDictionary(locale), lookupArticle(params.id)]);
   const isEn = locale === 'en' || locale === 'fil';
 
-  const lookup = await lookupArticle(params.id);
   if (lookup.status === 'missing') notFound();
   if (lookup.status === 'unavailable') {
     noStore();
@@ -230,7 +229,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
 
   return (
     <div className="bg-[#f6f8fb]">
-      <script
+      {!englishPending && <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
@@ -264,7 +263,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             isAccessibleForFree: true,
           }),
         }}
-      />
+      />}
 
       <div className="mx-auto max-w-[1200px] px-5 pt-4">
         <nav className="flex items-center gap-2 text-sm text-gray-400">
@@ -294,9 +293,9 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             {localizedArticle.title}
           </h1>
 
-          <div className="mb-5 overflow-hidden rounded-lg">
+          {!englishPending && <div className="mb-5 overflow-hidden rounded-lg">
             <img src={coverImage} alt={localizedArticle.title} className="block h-auto w-full" />
-          </div>
+          </div>}
 
           <div className="mb-6 flex max-w-[760px] flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -336,6 +335,13 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
               {isEn ? 'Market →' : '行情 →'}
             </Link>
           </div>
+
+          {englishPending && (article.content?.trim() || article.content_html?.trim()) && (
+            <Link href={`/zh/analysis/${encodeURIComponent(article.slug)}`} hrefLang="zh"
+              className="mb-4 inline-block text-[#0066FF] underline">
+              Read the original in Chinese
+            </Link>
+          )}
 
           {isAiTranslated && (
             <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

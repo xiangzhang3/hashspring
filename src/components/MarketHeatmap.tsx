@@ -48,7 +48,7 @@ function getSizeClass(index: number): string {
 export function MarketHeatmap({ locale = 'en' }: { locale?: string }) {
   const {rows,loading,delayed}=useQuotes();
   const coins=COIN_IDS.flatMap(id=>rows.filter(c=>c.id===id).map(c=>({
-    id,symbol:SYMBOL_MAP[id],name:c.name,change:c.price_change_percentage_24h,mcap:c.market_cap,price:c.current_price
+    id,unit:c.display_currency,symbol:SYMBOL_MAP[id],name:c.name,change:c.price_change_percentage_24h,mcap:c.market_cap,price:c.current_price
   })));
   if(!loading&&!coins.length)return null;
   if (loading) {
@@ -78,7 +78,7 @@ export function MarketHeatmap({ locale = 'en' }: { locale?: string }) {
             <div
               key={coin.id}
               className={`${getSizeClass(i)} ${getHeatColor(coin.change)} rounded-md flex flex-col items-center justify-center p-1.5 cursor-default transition-all hover:brightness-110`}
-              title={`$${formatPrice(coin.price)}`}
+              title={coin.unit?formatPrice(coin.price)+' USDT':'$'+formatPrice(coin.price)}
             >
               <span className="font-bold text-xs leading-none">{coin.symbol}</span>
               <span className="text-[10px] font-semibold tabular-nums leading-tight mt-0.5">

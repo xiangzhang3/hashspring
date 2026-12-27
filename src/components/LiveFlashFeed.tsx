@@ -30,7 +30,7 @@ export default function LiveFlashFeed({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [newCount, setNewCount] = useState(0);
-  const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [isPaused, setIsPaused] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [notifPermission, setNotifPermission] = useState<string>('default');
@@ -62,13 +62,17 @@ export default function LiveFlashFeed({
   });
 
   // ─── Refresh latest news (top polling) ───
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const refreshing = useRef(false);
   const refreshNews = useCallback(async () => {
-    if (isPaused) return;
+    if (isPaused || refreshing.current) return;
+    refreshing.current = true;
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/flash-news?locale=${locale}&limit=${PAGE_SIZE}`, { cache: 'no-store' });
+      const response = await fetch(`/api/flash-news?locale=${locale}&limit=${PAGE_SIZE}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
 
       if (!response.ok) {
+        setRefreshFailed(true);
         console.warn('Failed to refresh news:', response.status);
         return;
       }
@@ -77,11 +81,13 @@ export default function LiveFlashFeed({
       const newItems = filterDigestOnlyExchanges(rawItems);
 
       if (Array.isArray(newItems) && newItems.length > 0) {
+        setRefreshFailed(false);
+        setLastRefresh(new Date());
         // First load (empty initial) — just set items directly
         if (items.length === 0) {
           setItems(newItems);
           setHasMore(newItems.length >= PAGE_SIZE);
-          setLastRefresh(new Date());
+
         } else {
           // Merge: new items in front, keep old ones (dedup by title)
           const existingTitles = new Set(items.map(item => item.title));
@@ -101,7 +107,6 @@ export default function LiveFlashFeed({
               }
             }
             setItems(merged);
-            setLastRefresh(new Date());
 
             if (soundEnabled) {
               const hasBreaking = actuallyNewItems.some((i) => i.level === 'red');
@@ -117,7 +122,7 @@ export default function LiveFlashFeed({
               if (!seen.has(breakingItem.id)) {
                 try {
                   const toastRes = await fetch('/api/flash-toast', {
-                    method: 'POST',
+                    method: 'POST', signal: AbortSignal.timeout(3000),
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ id: breakingItem.id }),
                   });
@@ -127,7 +132,7 @@ export default function LiveFlashFeed({
                     seen.add(breakingItem.id);
                     localStorage.setItem(seenKey, JSON.stringify(Array.from(seen).slice(-40)));
                     await fetch('/api/flash-toast', {
-                      method: 'POST',
+                      method: 'POST', signal: AbortSignal.timeout(3000),
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({ id: breakingItem.id, markSeen: true }),
                     });
@@ -152,8 +157,10 @@ export default function LiveFlashFeed({
         }
       }
     } catch (error) {
+      setRefreshFailed(true);
       console.error('Error refreshing news:', error);
     } finally {
+      refreshing.current = false;
       setIsLoading(false);
     }
   }, [items, locale, isPaused, soundEnabled]);
@@ -243,10 +250,10 @@ export default function LiveFlashFeed({
   const categoryOptions = categories && categories.length > 0 ? categories : ALL_CATEGORIES;
 
   // Format last refresh as local time
-  const lastRefreshTime = lastRefresh.toLocaleTimeString(
+  const lastRefreshTime = lastRefresh?.toLocaleTimeString(
     locale === 'zh' ? 'zh-TW' : 'en-US',
     { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }
-  );
+  ) ?? '—';
 
   return (
     <div ref={feedRef}>
@@ -372,6 +379,11 @@ export default function LiveFlashFeed({
       </div>
 
       {/* ═══ Flash feed timeline with animations ═══ */}
+      {refreshFailed && (
+        <p role="status" className="py-3 text-sm text-amber-800">
+          {locale === 'zh' ? '快訊更新暫時失敗，請稍後重新整理。' : 'Live updates unavailable. Please retry shortly.'}
+        </p>
+      )}
       {isLoading && filteredItems.length === 0 ? (
         <FlashFeedSkeleton />
       ) : (
@@ -394,7 +406,7 @@ export default function LiveFlashFeed({
                 );
               })}
             </div>
-          ) : (
+          ) : refreshFailed ? null : (
             <div className="py-8 text-center">
               <p className="text-gray-500 dark:text-gray-400 text-sm">
                 {locale === 'zh' ? '暫無新聞' : 'No news available'}
