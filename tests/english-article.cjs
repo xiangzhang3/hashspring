@@ -58,6 +58,9 @@ const extraFeed = [94, 95].map((id) => ({
   published_at: '2026-12-23T00:00:00.000Z',
 }));
 
+let offline = false;
+let withdrawn = false;
+let authorScans = 0;
 const rows = [chinese, stored, englishSource, ...extraFeed];
 
 function matchArticle(url) {
@@ -65,6 +68,10 @@ function matchArticle(url) {
   const slugEq = parsed.searchParams.get('slug');
   if (slugEq && slugEq.startsWith('eq.')) {
     const slug = decodeURIComponent(slugEq.slice(3));
+    if (withdrawn && slug === stored.slug) return [];
+    if (slug === 'weird-tags') return [{ ...stored, slug, tags: 'not an array',
+      content_en: 'English article text with <script>alert(1)</script> and & symbols here.',
+      content_html_en: '' }];
     return rows.filter((row) => row.slug === slug);
   }
   return rows;
@@ -77,6 +84,13 @@ const db = http.createServer((req, res) => {
     return;
   }
   if ((req.url || '').includes('/articles')) {
+    const query = new URL(req.url, 'http://localhost').searchParams;
+    if (query.get('select')?.startsWith('author')) authorScans++;
+    if (offline) {
+      res.statusCode = 503;
+      res.end('{}');
+      return;
+    }
     res.end(JSON.stringify(matchArticle(req.url || '')));
     return;
   }
@@ -91,9 +105,9 @@ function startApp() {
       PATH: process.env.PATH,
       NODE_ENV: 'production',
       NEXT_TELEMETRY_DISABLED: '1',
-      SUPABASE_URL: 'http://127.0.0.1:34732',
+      SUPABASE_URL: 'http://127.0.0.1:' + db.address().port,
       SUPABASE_SERVICE_KEY: 'local-fixture',
-      NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:34732',
+      NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:' + db.address().port,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: 'local-fixture',
     },
     stdio: 'inherit',
@@ -112,7 +126,7 @@ async function waitForApp() {
   throw new Error('app did not start');
 }
 
-db.listen(34732, '127.0.0.1', async () => {
+db.listen(0, '127.0.0.1', async () => {
   const app = startApp();
   try {
     await waitForApp();
@@ -167,7 +181,63 @@ db.listen(34732, '127.0.0.1', async () => {
     assert.match(listZh, />分析</);
     assert.doesNotMatch(listZh, /特约作者/);
 
-    console.log('English article page fixture checks passed');
+    assert.equal(authorScans, 0, 'bylines should not scan the directory');
+    assert.equal((await fetch(host + '/en/analysis/never-published')).status, 404);
+    assert.equal((await fetch(host + '/api/analysis-reader?locale=en&id=never-published')).status, 404);
+    assert.equal((await fetch(host + '/api/analysis-reader?locale=xx&id=' + stored.slug)).status, 404);
+    const escaped = await fetch(host + '/api/analysis-reader?locale=en&id=weird-tags');
+    assert.equal(escaped.status, 200);
+    const safeText = await escaped.text();
+    assert.doesNotMatch(safeText, /<script>/);
+    assert.match(safeText, /&amp; symbols/);
+    withdrawn = true;
+    assert.equal((await fetch(host + '/en/analysis/' + stored.slug)).status, 404, 'confirmed withdrawal wins');
+    assert.equal((await fetch(host + '/api/analysis-reader?format=json&locale=en&id=' + stored.slug)).status, 404);
+    const withdrawnFlight = await fetch(host + '/en/analysis/' + stored.slug, { headers: { RSC: '1' } });
+    assert.doesNotMatch(await withdrawnFlight.text(), /Guest author Samir argues/);
+    const forged = await fetch(host + '/en/analysis/' + stored.slug, {
+      headers: { RSC: '1', 'x-hs-analysis-checked': '1' },
+    });
+    assert.doesNotMatch(await forged.text(), /Guest author Samir argues/);
+    withdrawn = false;
+
+    // No reader call for this article before the outage. Its cache must have
+    // been seeded by the ordinary production page, not by a separate warm-up.
+    offline = true;
+    const warm = await fetch(host + '/en/analysis/' + stored.slug);
+    assert.equal(warm.status, 200, 'cached article should survive failed probe');
+    assert.equal(warm.headers.get('x-hashspring-reader'), '1');
+    const readable = await warm.text();
+    assert.match(readable, /Guest author Samir argues/);
+    assert.doesNotMatch(readable, /<script|链上美股也不能用一个成交额概括/);
+    assert.ok(readable.includes('rel="canonical" href="https://www.hashspring.com/en/analysis/' + stored.slug + '"'));
+    const json = await fetch(host + '/api/analysis-reader?format=json&locale=en&id=' + stored.slug);
+    assert.equal(json.status, 200);
+    const view = await json.json();
+    assert.deepEqual(Object.keys(view).sort(), ['author', 'body', 'pending', 'title']);
+    assert.match(view.body, /Guest author Samir argues/);
+    const warmZh = await fetch(host + '/zh/analysis/' + chinese.slug);
+    assert.match(await warmZh.text(), /链上美股也不能用一个成交额概括/);
+    const pending = await (await fetch(host + '/en/analysis/' + chinese.slug)).text();
+    assert.match(pending, /noindex, follow/);
+    assert.match(pending, /Read the original in Chinese/);
+    assert.doesNotMatch(pending, /链上美股也不能用一个成交额概括/);
+    const list = await fetch(host + '/en/analysis');
+    assert.equal(list.status, 200);
+    assert.ok((await list.text()).includes('href="/en/analysis/' + stored.slug + '"'));
+    const flight = await fetch(host + '/en/analysis/' + stored.slug, { headers: { RSC: '1' } });
+    assert.match(flight.headers.get('content-type'), /text\/x-component/);
+    assert.match(await flight.text(), /Guest author Samir argues/);
+    const cold = await fetch(host + '/en/analysis/not-cached');
+    assert.equal(cold.status, 503);
+    assert.equal(cold.headers.get('retry-after'), '120');
+    assert.match(cold.headers.get('cache-control'), /no-store/);
+    assert.match(cold.headers.get('x-robots-tag'), /noindex/);
+    offline = false;
+    const recovered = await fetch(host + '/en/analysis/' + stored.slug);
+    assert.equal(recovered.headers.get('x-hashspring-reader'), null);
+    assert.match(await recovered.text(), /"@type":"NewsArticle"/);
+    console.log('English article page and refresh recovery checks passed');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

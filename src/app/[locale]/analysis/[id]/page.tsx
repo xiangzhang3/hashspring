@@ -1,6 +1,7 @@
 import { OptionalPanel } from '@/components/OptionalPanel';
 import { cache, Suspense } from 'react';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import { AuthorLink } from '@/components/AuthorLink';
@@ -15,7 +16,7 @@ import {
   resolveCoverImage,
 } from '@/lib/article-media';
 import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
-import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
+import { fetchArticleBySlug, readVerifiedArticle, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { analysisDetailUrl, authorUrl } from '@/lib/seo';
@@ -30,7 +31,9 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 type Article = ArticleRecord;
-const lookupArticle = cache(fetchArticleBySlug);
+const lookupArticle = cache((id: string) =>
+  headers().get('x-hs-analysis-checked') === '1' ? fetchArticleBySlug(id) : readVerifiedArticle(id)
+);
 const localizedDetail = cache(localizeArticleDetail);
 
 async function fetchRelatedArticles(currentId: number): Promise<Article[]> {
@@ -48,6 +51,7 @@ async function incrementViews(articleId: number) {
         Authorization: `Bearer ${SUPABASE_KEY}`,
         'Content-Type': 'application/json',
       },
+      signal: AbortSignal.timeout(2000),
       body: JSON.stringify({ article_id: articleId }),
     });
   } catch {}
@@ -272,7 +276,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             {isEn ? 'Home' : '首页'}
           </Link>
           <span>/</span>
-          <Link href={`/${locale}/analysis`} className="text-[#0066FF] no-underline hover:underline">
+          <Link prefetch={false} href={`/${locale}/analysis`} className="text-[#0066FF] no-underline hover:underline">
             {isEn ? 'Analysis' : '分析'}
           </Link>
           <span>/</span>
@@ -326,10 +330,10 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           ) : null}
 
           <div className="mb-5 flex flex-wrap gap-4 text-[13px]">
-            <Link href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
+            <Link prefetch={false} href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
               {isEn ? 'More analysis →' : '更多分析 →'}
             </Link>
-            <Link href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
+            <Link prefetch={false} href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
               {isEn ? 'All analysis →' : '全部分析 →'}
             </Link>
             <Link href={`/${locale}/market`} className="text-[#2563eb] no-underline hover:underline">
@@ -338,7 +342,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           </div>
 
           {englishPending && (article.content?.trim() || article.content_html?.trim()) && (
-            <Link href={`/zh/analysis/${encodeURIComponent(article.slug)}`} hrefLang="zh"
+            <Link prefetch={false} href={`/zh/analysis/${encodeURIComponent(article.slug)}`} hrefLang="zh"
               className="mb-4 inline-block text-[#0066FF] underline">
               Read the original in Chinese
             </Link>
@@ -388,6 +392,7 @@ async function SidebarRelated({ rows, locale }: { rows: Promise<Article[]>; loca
       <h3 className="mb-2 text-base font-bold">{isEn ? 'Related analysis' : '相关分析'}</h3>
       {sidebarRelated.map((relatedArticle) => (
         <Link
+          prefetch={false}
           key={relatedArticle.id}
           href={`/${locale}/analysis/${relatedArticle.slug}`}
           className="block border-t border-slate-100 py-2.5 no-underline first:border-t-0 first:pt-0"
@@ -414,6 +419,7 @@ async function BottomRelated({ rows, locale }: { rows: Promise<Article[]>; local
       <div className="mt-3 space-y-3">
         {bottomRelated.map((relatedArticle) => (
           <Link
+            prefetch={false}
             key={relatedArticle.id}
             href={`/${locale}/analysis/${relatedArticle.slug}`}
             className="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 no-underline"

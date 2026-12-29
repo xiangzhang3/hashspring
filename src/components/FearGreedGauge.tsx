@@ -94,6 +94,8 @@ export default function FearGreedGauge({ locale = 'en' }: { locale?: string }) {
         const res = await fetch('/api/fear-greed');
         if (!res.ok) throw new Error('fetch failed');
         const json = await res.json();
+        if (!Number.isFinite(json?.current?.value) || !Array.isArray(json.history) ||
+            !json.history.every((entry: { value: number }) => Number.isFinite(entry?.value))) return;
         if (!cancelled) setData(json);
       } catch {
         // silent

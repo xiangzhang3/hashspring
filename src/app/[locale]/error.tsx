@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { useParams, usePathname } from 'next/navigation';
 
 const i18n = {
   en: {
@@ -9,20 +9,31 @@ const i18n = {
     desc: 'An unexpected error occurred. Please try again or return to the homepage.',
     retry: 'Try Again',
     home: 'Go Home',
+    loading: 'Loading article…',
+    full: 'Open full page',
+    original: 'Read the original in Chinese',
   },
   zh: {
     title: '出了一些问题',
     desc: '发生了意外错误，请重试或返回首页。',
     retry: '重试',
     home: '返回首页',
+    loading: '正在載入文章…',
+    full: '開啟完整頁面',
+    original: '閱讀中文原文',
   },
   fil: {
     title: 'May nangyaring mali',
     desc: 'May nangyaring hindi inaasahang error. Subukan muli o bumalik sa homepage.',
     retry: 'Subukan Muli',
     home: 'Uwi',
+    loading: 'Kinukuha ang artikulo…',
+    full: 'Buksan ang buong pahina',
+    original: 'Basahin ang orihinal sa Chinese',
   },
 };
+
+type Reading = { title: string; author: string; body: string; pending: boolean };
 
 export default function Error({
   error,
@@ -35,9 +46,49 @@ export default function Error({
   const locale = (params?.locale as string) || 'en';
   const t = i18n[locale as keyof typeof i18n] || i18n.en;
 
+  const path = usePathname();
+  const id = path?.match(/^\/(?:en|zh|fil)\/analysis\/([^/]+)\/?$/)?.[1];
+  const [result, setResult] = useState<{ path: string; article: Reading | null }>();
+
   useEffect(() => {
-    console.error('Page error:', error);
-  }, [error]);
+    console.error('Page error:', path, error);
+    if (!id) return;
+    const controller = new AbortController();
+    let active = true;
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const query = new URLSearchParams({ locale, id, format: 'json' });
+    // A single independent read. Do not reload the broken route in a loop.
+    fetch('/api/analysis-reader?' + query, { cache: 'no-store', signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(article => {
+        if (active) setResult({ path, article });
+      })
+      .catch(() => { if (active) setResult({ path, article: null }); })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [error, path, locale, id]);
+
+  if (id && result?.path !== path) {
+    return <p role="status" className="mx-auto max-w-3xl px-5 py-10">{t.loading}</p>;
+  }
+
+  const article = result?.path === path && result.article;
+  if (id && article) {
+    return (
+      <article className="mx-auto max-w-3xl px-5 py-10">
+        <h1 className="text-3xl font-bold">{article.title}</h1>
+        <p className="my-4">{article.author}</p>
+        {article.pending ? <a href={`/zh/analysis/${id}`}>{t.original}</a> : (
+          <div className="article-body whitespace-pre-wrap text-lg leading-8">{article.body}</div>
+        )}
+        <button className="mt-8 text-blue-600 underline" onClick={() => window.location.reload()}>{t.full}</button>
+      </article>
+    );
+  }
 
   return (
     <div className="max-w-[1200px] mx-auto px-5 py-16 text-center">

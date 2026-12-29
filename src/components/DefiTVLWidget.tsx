@@ -63,6 +63,9 @@ export default function DefiTVLWidget({ locale = 'en' }: { locale?: string }) {
         const res = await fetch('/api/defi-tvl');
         if (!res.ok) throw new Error('fetch failed');
         const json = await res.json();
+        if (!Number.isFinite(json?.totalTvl) || !Number.isFinite(json.change24h) ||
+            !Array.isArray(json.topChains) || !json.topChains.every((chain: ChainTVL) =>
+              typeof chain?.name === 'string' && Number.isFinite(chain.tvl))) return;
         if (!cancelled) setData(json);
       } catch {
         // silent

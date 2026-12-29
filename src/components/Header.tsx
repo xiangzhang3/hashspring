@@ -64,6 +64,7 @@ export function Header({ dict, locale }: HeaderProps) {
             return (
               <Link
                 key={item}
+                prefetch={routes[i] === 'analysis' ? false : null}
                 href={href}
                 className={`px-2 xl:px-4 py-2 rounded-md text-base whitespace-nowrap no-underline transition-colors ${
                   isActive
@@ -159,6 +160,7 @@ export function Header({ dict, locale }: HeaderProps) {
               return (
                 <Link
                   key={item}
+                  prefetch={routes[i] === 'analysis' ? false : null}
                   href={href}
                   onClick={() => setMenuOpen(false)}
                   className={`px-4 py-2.5 rounded-md text-base no-underline transition-colors ${
