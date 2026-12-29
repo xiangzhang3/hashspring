@@ -1,3 +1,4 @@
+import { preferred, isPreview } from '@/lib/regions';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { probeAnalysisStore } from '@/lib/server/articles';
@@ -22,13 +23,23 @@ const KNOWN_ROOT_FILES = new Set([
 const ROOT_FILE_PATH = /^\/[^/]+\.(?:txt|xml|json|js|css|map|woff2?)$/i;
 
 async function analysisExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
-  const slug = decodeURIComponent(id);
+  let slug: string;
+  try { slug = decodeURIComponent(id); } catch { return 'no'; }
   const result = await supabaseSelect<Array<{ slug: string }>>(
     `articles?select=slug&slug=eq.${encodeURIComponent(slug)}&is_published=eq.true&limit=1`,
     { timeoutMs: 4000 },
   );
   if (!result.ok) return 'unknown';
-  return Array.isArray(result.data) && result.data.length > 0 ? 'yes' : 'no';
+  if (!Array.isArray(result.data)) return 'unknown';
+  if (result.data.length) return 'yes';
+  // Match the historical numeric ID fallback in fetchArticleBySlug.
+  if (!/^\d+$/.test(slug)) return 'no';
+  const legacy = await supabaseSelect<Array<{ slug: string }>>(
+    `articles?select=slug&id=eq.${slug}&category=eq.analysis&is_published=eq.true&limit=1`,
+    { timeoutMs: 4000 },
+  );
+  if (!legacy.ok || !Array.isArray(legacy.data)) return 'unknown';
+  return legacy.data.length ? 'yes' : 'no';
 }
 
 function requestHost(request: NextRequest): string {
@@ -61,6 +72,32 @@ export async function middleware(request: NextRequest) {
   // Legacy feed aliases without a locale → English feed (these used to fall through to a 500).
   if (pathname === '/rss.xml' || pathname === '/feed.xml') {
     return NextResponse.redirect(new URL(`/${DEFAULT_LOCALE}/feed.xml`, request.url), 301);
+  }
+
+  // Only enable on test deployments until editorial translations are ready.
+  if (process.env.HS_LANGUAGE_PREVIEW === '1') {
+    if (pathname.startsWith('/language-preview/')) {
+      const response = NextResponse.next();
+      response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
+    }
+    if (pathname === '/') {
+      const code = preferred(request.headers.get('x-vercel-ip-country') || '',
+        request.headers.get('accept-language') || '', request.cookies.get('hs-lang')?.value || '');
+      const url = request.nextUrl.clone();
+      url.pathname = '/' + code;
+      const response = NextResponse.redirect(url, 307);
+      response.headers.set('Cache-Control', 'private, no-store');
+      return response;
+    }
+    const code = pathname.split('/')[1];
+    if (isPreview(code) && pathname === '/' + code) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/language-preview/' + code;
+      const response = NextResponse.rewrite(url);
+      response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
+    }
   }
 
   // Root path → default locale

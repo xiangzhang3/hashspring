@@ -1,3 +1,4 @@
+import { OptionalPanel } from '@/components/OptionalPanel';
 import { cache, Suspense } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -314,7 +315,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
                 </div>
               </div>
             </div>
-            <ArticleShareButtons title={localizedArticle.title} url={pageUrl} locale={locale} />
+            <OptionalPanel name="ArticleShareButtons"><ArticleShareButtons title={localizedArticle.title} url={pageUrl} locale={locale} /></OptionalPanel>
           </div>
 
           {deck ? (
@@ -354,7 +355,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             dangerouslySetInnerHTML={{ __html: bodyHtml }}
           />
 
-          {localizedArticle.tags && localizedArticle.tags.length > 0 && (
+          {Array.isArray(localizedArticle.tags) && localizedArticle.tags.length > 0 && (
             <div className="mt-6 flex flex-wrap gap-2">
               {localizedArticle.tags.map((tag) => (
                 <span key={tag} className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-800">
@@ -364,13 +365,13 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             </div>
           )}
 
-          <Suspense fallback={null}><BottomRelated rows={related} locale={locale} /></Suspense>
+          <OptionalPanel name="BottomRelated"><Suspense fallback={null}><BottomRelated rows={related} locale={locale} /></Suspense></OptionalPanel>
         </article>
 
         <aside className="flex flex-col gap-4">
-          <Suspense fallback={null}><SidebarRelated rows={related} locale={locale} /></Suspense>
-          <MarketWidget dict={dict} />
-          <MarketHeatmap locale={locale} />
+          <OptionalPanel name="SidebarRelated"><Suspense fallback={null}><SidebarRelated rows={related} locale={locale} /></Suspense></OptionalPanel>
+          <OptionalPanel name="MarketWidget"><MarketWidget dict={dict} /></OptionalPanel>
+          <OptionalPanel name="MarketHeatmap"><MarketHeatmap locale={locale} /></OptionalPanel>
           <DailyLinks locale={locale} />
         </aside>
       </div>

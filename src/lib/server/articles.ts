@@ -55,7 +55,7 @@ export async function fetchArticleBySlug(rawSlug: string): Promise<ArticleLookup
   // Some historical URLs used a numeric id instead of the slug.
   if (/^\d+$/.test(slug)) {
     const byId = await supabaseSelect<ArticleRecord[]>(
-      `articles?select=${DETAIL_SELECT}&id=eq.${encodeURIComponent(slug)}&is_published=eq.true&limit=1`,
+      `articles?select=${DETAIL_SELECT}&id=eq.${encodeURIComponent(slug)}&category=eq.analysis&is_published=eq.true&limit=1`,
       { revalidate: 300 },
     );
     if (!byId.ok) return { status: 'unavailable' };

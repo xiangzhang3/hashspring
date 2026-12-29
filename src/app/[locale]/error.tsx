@@ -45,9 +45,10 @@ export default function Error({
       <p className="text-gray-500 mb-6 max-w-md mx-auto">
         {t.desc}
       </p>
+      {error.digest && <p className="mb-4 text-xs text-gray-500" translate="no">ID {error.digest}</p>}
       <div className="flex items-center justify-center gap-4">
         <button
-          onClick={reset}
+          onClick={() => error.digest ? window.location.reload() : reset()}
           className="px-6 py-2.5 rounded-lg bg-[#0066FF] text-white text-sm font-bold hover:bg-[#0055DD] transition-colors"
         >
           {t.retry}

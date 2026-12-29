@@ -113,8 +113,9 @@ export function Header({ dict, locale }: HeaderProps) {
                     key={lang.code}
                     onClick={() => {
                       setLangOpen(false);
+                      document.cookie = `hs-lang=${lang.code}; Path=/; Max-Age=31536000; SameSite=Lax`;
                       const newPath = pathname.replace(`/${locale}`, `/${lang.code}`) || `/${lang.code}`;
-                      router.push(newPath);
+                      router.push(newPath + window.location.search + window.location.hash);
                     }}
                     className={`w-full text-left px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
                       lang.code === locale

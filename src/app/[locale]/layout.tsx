@@ -1,3 +1,4 @@
+import { OptionalPanel } from '@/components/OptionalPanel';
 import { notFound } from 'next/navigation';
 import { locales, getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
@@ -23,7 +24,7 @@ export default async function LocaleLayout({
 
   return (
     <div lang={locale}>
-      <Ticker />
+      <OptionalPanel name="Ticker"><Ticker /></OptionalPanel>
       <Header dict={dict} locale={locale} />
       <main>{children}</main>
       <Footer dict={dict} locale={locale} />
