@@ -1,3 +1,6 @@
+import { ARTICLE_MAP_FIELDS, mapArticleEditions, type ArticleMapRow, type MappedArticle } from '@/lib/server/article-sitemap';
+import { articleEditions } from '@/lib/article-editions';
+import type { Locale } from '@/lib/i18n';
 import { withPublicArticleDisplay } from '@/lib/authors';
 import { supabaseSelect } from '@/lib/server/supabase';
 
@@ -76,27 +79,31 @@ export async function fetchAnalysisList(limit = 30, offset = 0): Promise<{ artic
   return { articles, unavailable: false };
 }
 
-export async function fetchRelatedArticles(currentId: number, limit = 5): Promise<ArticleRecord[]> {
+export async function fetchRelatedArticles(currentId: number, locale: Locale, limit = 5): Promise<ArticleRecord[]> {
   const result = await supabaseSelect<ArticleRecord[]>(
-    `articles?select=${LIST_SELECT}&id=neq.${currentId}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
+    `articles?select=${DETAIL_SELECT}&id=neq.${currentId}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
     { revalidate: 300 },
   );
   if (!result.ok || !Array.isArray(result.data)) return [];
-  return result.data.map((article) => withPublicArticleDisplay(article));
+  return result.data
+    .filter(row => row.id !== currentId && articleEditions(row).includes(locale))
+    .map(row => withPublicArticleDisplay(row));
 }
 
 const ARTICLE_SITEMAP_TTL_MS = 60 * 60 * 1000;
-let lastGoodArticleSitemap: { expires: number; rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }> } | null = null;
+let lastGoodArticleSitemap: { expires: number; rows: MappedArticle[] } | null = null;
 
 export async function fetchArticleSitemapRows(
   limit = 2000,
-): Promise<{ rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }>; unavailable: boolean }> {
-  const result = await supabaseSelect<Array<{ slug: string; published_at: string; editorial_updated_at?: string }>>(
-    `articles?select=slug,published_at,editorial_updated_at&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
+): Promise<{ rows: MappedArticle[]; unavailable: boolean }> {
+  const result = await supabaseSelect<ArticleMapRow[]>(
+    `articles?select=${ARTICLE_MAP_FIELDS}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
     { revalidate: 600 },
   );
-  if (result.ok && Array.isArray(result.data)) {
-    const rows = result.data.filter((row) => row.slug);
+  const rows = result.ok && Array.isArray(result.data)
+    ? await mapArticleEditions(result.data.filter(row => row.slug))
+    : null;
+  if (rows && (!rows.length || rows.some(row => row.editions.length))) {
     lastGoodArticleSitemap = { expires: Date.now() + ARTICLE_SITEMAP_TTL_MS, rows };
     return { rows, unavailable: false };
   }

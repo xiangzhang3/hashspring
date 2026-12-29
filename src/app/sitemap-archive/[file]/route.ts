@@ -1,3 +1,4 @@
+import {ARTICLE_MAP_FIELDS,mapArticleEditions,type ArticleMapRow} from '@/lib/server/article-sitemap';
 import {SITE_URL,SITE_LOCALES,generateSeoSlug,escapeXml,flashDetailUrl,analysisDetailUrl} from '@/lib/seo';
 import {loadMainSitemapUrlSet} from '@/lib/server/main-sitemap';
 import {supabaseSelect,getSupabaseUrl,getSupabaseReadKeys} from '@/lib/server/supabase';
@@ -27,7 +28,7 @@ async function count(kind:string,lang?:string){
   if(!result.ok||!n||!/^\d+$/.test(n))throw Error('Missing count');
   return Number(n);
 }
-type Row={slug:string;title:string;title_en:string;content_hash:string;pub_date:string;published_at:string;editorial_updated_at:string};
+type Row=ArticleMapRow & {title:string;title_en:string;content_hash:string;pub_date:string;published_at:string;editorial_updated_at:string};
 export async function GET(_:Request,{params:{file}}:{params:{file:string}}){
   try{
     const localized=file.match(/^(en|zh|fil)-(.+)$/);
@@ -44,19 +45,23 @@ export async function GET(_:Request,{params:{file}}:{params:{file:string}}){
     const match=name.match(/^(flash|analysis)-(\d{1,5})\.xml$/);
     if(!match)return new Response(null,{status:404});
     const flash=match[1]==='flash';
-    const path=flash?'flash_news?select=title,title_en,content_hash,pub_date':'articles?'+where+'select=slug,published_at,editorial_updated_at';
+    const path=flash?'flash_news?select=title,title_en,content_hash,pub_date':'articles?'+where+'select='+ARTICLE_MAP_FIELDS;
     const result=await supabaseSelect<Row[]>(path+'&'+translationFilter(match[1],localized?.[1])+'order=id.asc&limit=500&offset='+Number(match[2])*size,{revalidate:600});
     if(!result.ok)return unavailableResponse('sitemap');
     if(!result.data.length)return new Response(null,{status:404});
     // Keep recent URLs in sitemap.xml and omit those same locs here so a URL
     // is not listed in both the main sitemap and the archive.
-    const mainSitemap=await loadMainSitemapUrlSet();
-    if(mainSitemap.unavailable)return unavailableResponse('sitemap');
+    const [mainSitemap, mapped]=await Promise.all([
+      loadMainSitemapUrlSet(), flash ? [] : mapArticleEditions(result.data),
+    ]);
+    if(mainSitemap.unavailable || !mapped)return unavailableResponse('sitemap');
+    const editions = new Map(mapped.map(row => [row.slug, row.editions]));
     const entries=result.data.flatMap(row=>{
       const slug=flash?generateSeoSlug(row.title_en||row.title,row.content_hash):row.slug;
       const date=flash?row.pub_date:row.editorial_updated_at||row.published_at;
       if(!slug)return [];
       return languages.flatMap(locale=>{
+        if(!flash && !editions.get(slug)?.includes(locale))return [];
         const url=(flash?flashDetailUrl:analysisDetailUrl)(locale,slug);
         if(mainSitemap.urls.has(url))return [];
         return ['<url><loc>'+escapeXml(url)+'</loc>'+(date?'<lastmod>'+new Date(date).toISOString()+'</lastmod>':'')+'</url>'];

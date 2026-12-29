@@ -18,7 +18,8 @@ import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, ty
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { analysisDetailUrl, authorUrl } from '@/lib/seo';
-import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
+import { editionLinks } from '@/lib/article-editions';
+import { authorBio, displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { unstable_noStore as noStore } from 'next/cache';
 
@@ -30,11 +31,7 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC
 
 type Article = ArticleRecord;
 const lookupArticle = cache(fetchArticleBySlug);
-const localizedDetail = cache(localizeArticleDetail);
-
-async function fetchRelatedArticles(currentId: number): Promise<Article[]> {
-  return fetchRelatedArticleRows(currentId, 4);
-}
+const localizedDetail = cache(localizeArticleDetail<Article>);
 
 async function incrementViews(articleId: number) {
   if (!SUPABASE_URL || !SUPABASE_KEY) return;
@@ -131,7 +128,8 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const seoTitle = localizedArticle.title + ' | HashSpring';
   const rawDesc = cleanExcerpt(localizedArticle.excerpt || '') || localizedArticle.title;
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
-  const canonicalUrl = analysisDetailUrl(locale, article.slug);
+  const { contentLocale, editions } = localizedArticle;
+  const canonicalUrl = analysisDetailUrl(contentLocale || locale, article.slug);
   const ogImage = absoluteCoverUrl(
     resolveCoverImage(article.slug, article.cover_image, locale),
     `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`,
@@ -143,12 +141,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     keywords: localizedArticle.tags?.join(', ') || undefined,
     alternates: {
       canonical: canonicalUrl,
-      languages: {
-        en: `/en/analysis/${encodeURIComponent(article.slug)}`,
-        zh: `/zh/analysis/${encodeURIComponent(article.slug)}`,
-        fil: `/fil/analysis/${encodeURIComponent(article.slug)}`,
-        'x-default': `/en/analysis/${encodeURIComponent(article.slug)}`,
-      } as Record<string, string>,
+      languages: contentLocale === locale ? editionLinks(article.slug, editions) : undefined,
     },
     openGraph: {
       title: localizedArticle.title,
@@ -156,7 +149,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       type: 'article',
       url: canonicalUrl,
       siteName: 'HashSpring',
-      locale: locale === 'zh' ? 'zh_CN' : locale === 'fil' ? 'fil_PH' : 'en_US',
+      locale: contentLocale === 'zh' ? 'zh_CN' : contentLocale === 'fil' ? 'fil_PH' : 'en_US',
       publishedTime: article.published_at,
       authors: [displayAuthorName(article.author) || 'HashSpring Research'],
       section: 'Analysis',
@@ -170,7 +163,9 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       images: [ogImage],
     },
     robots: {
-      index: !(locale === 'en' && (localizedArticle as Article & { englishPending?: boolean }).englishPending),
+      // A readable English fallback consolidates with its original via canonical.
+      // Reserve noindex for placeholders; do not combine it with a cross-language canonical.
+      index: !!contentLocale,
       follow: true,
       'max-snippet': -1,
       'max-image-preview': 'large' as const,
@@ -205,20 +200,22 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const localizedArticle = await localizedDetail(article, locale);
   incrementViews(localizedArticle.id);
 
-  const related = fetchRelatedArticles(localizedArticle.id).then(rows => localizeArticleList(rows, locale)).catch(() => []);
-  const englishPending = Boolean((localizedArticle as Article & { englishPending?: boolean }).englishPending && locale === 'en');
-  const isAiTranslated = Boolean((localizedArticle as Article & { isAiTranslated?: boolean }).isAiTranslated && isEn);
-  const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
+  const related = fetchRelatedArticleRows(localizedArticle.id, locale, 4)
+    .then(rows => localizeArticleList(rows, locale)).catch(() => []);
+  const { contentLocale, editions, englishPending, isAiTranslated, translatedContent } = localizedArticle;
+  const originalInEnglish = contentLocale === 'en' && locale !== 'en';
+  const bio = authorBio(localizedArticle.author, locale);
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
   const readTime = getReadTime(localizedArticle);
   const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image, locale);
   const topic = articleTopicLabel(localizedArticle.title, locale);
-  const pageUrl = analysisDetailUrl(locale, localizedArticle.slug);
-  const bodyHtml = englishPending
-    ? '<p>The English version of this analysis is being prepared. Please check back shortly.</p>'
-    : prepareArticleBodyHtml({
+  const pageUrl = analysisDetailUrl(contentLocale || locale, localizedArticle.slug);
+  const pendingText = locale === 'fil'
+    ? 'Inihahanda pa ang salin sa Filipino.'
+    : 'The English version of this analysis is being prepared. Please check back shortly.';
+  const bodyHtml = englishPending ? `<p>${pendingText}</p>` : prepareArticleBodyHtml({
     slug: localizedArticle.slug,
-    locale,
+    locale: contentLocale || locale,
     author: localizedArticle.author,
     excerpt: deck,
     contentHtml: localizedArticle.content_html ? sanitizeContentHtml(localizedArticle.content_html) : '',
@@ -229,7 +226,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
 
   return (
     <div className="bg-[#f6f8fb]">
-      {!englishPending && <script
+      {contentLocale === locale && <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
@@ -255,13 +252,13 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
               '@id': `https://www.hashspring.com/${locale}/analysis/${localizedArticle.slug}`,
             },
             url: `https://www.hashspring.com/${locale}/analysis/${localizedArticle.slug}`,
-            inLanguage: locale === 'zh' ? 'zh-Hant' : locale === 'fil' ? 'fil' : 'en',
+            inLanguage: locale,
             articleSection: 'Crypto Analysis',
             wordCount: localizedArticle.char_count || undefined,
             image: { '@type': 'ImageObject', url: absoluteCoverUrl(coverImage, coverImage), width: 1200, height: 630 },
             keywords: (localizedArticle.tags || []).join(', '),
             isAccessibleForFree: true,
-          }),
+          }).replace(/</g, '\\u003c'),
         }}
       />}
 
@@ -289,7 +286,15 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             <span className="text-sm text-gray-400">{formatDate(localizedArticle.published_at, locale)}</span>
           </div>
 
-          <h1 className="mb-5 max-w-[760px] text-2xl font-extrabold leading-snug tracking-tight text-slate-950 sm:text-3xl">
+          {originalInEnglish && (
+            <p className="mb-4 rounded-lg bg-blue-50 p-3 text-sm text-slate-700">
+              {locale === 'zh' ? '中文譯本尚未完成，以下顯示英文原文。' : 'Wala pang salin sa Filipino. Ang nasa ibaba ay ang bersiyon sa Ingles. '}
+              <Link className="text-blue-700 underline" href={pageUrl} hrefLang="en">
+                {locale === 'zh' ? '閱讀英文版' : 'Basahin sa Ingles'}
+              </Link>
+            </p>
+          )}
+          <h1 lang={contentLocale} className="mb-5 max-w-[760px] text-2xl font-extrabold leading-snug tracking-tight text-slate-950 sm:text-3xl">
             {localizedArticle.title}
           </h1>
 
@@ -309,6 +314,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
                   fallback={isEn ? 'HashSpring Desk' : 'HashSpring 编辑部'}
                   className="text-sm font-bold text-slate-950 no-underline"
                 />
+                {bio && <p className="text-xs text-slate-600">{bio}</p>}
                 <div className="text-xs text-gray-400">
                   {isEn ? `${readTime} min read` : `${readTime} 分钟阅读`}
                 </div>
@@ -320,7 +326,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           {deck ? (
             <div className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
               <b className="mb-1.5 block text-[13px] text-slate-500">{isEn ? 'Summary' : '摘要'}</b>
-              {deck}
+              <span lang={contentLocale}>{deck}</span>
             </div>
           ) : null}
 
@@ -336,10 +342,10 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             </Link>
           </div>
 
-          {englishPending && (article.content?.trim() || article.content_html?.trim()) && (
+          {englishPending && editions.includes('zh') && (
             <Link href={`/zh/analysis/${encodeURIComponent(article.slug)}`} hrefLang="zh"
               className="mb-4 inline-block text-[#0066FF] underline">
-              Read the original in Chinese
+              {locale === 'fil' ? 'Basahin ang orihinal sa Tsino' : 'Read the original in Chinese'}
             </Link>
           )}
 
@@ -350,6 +356,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           )}
 
           <div
+            lang={contentLocale}
             className="article-body max-w-[760px] text-[16px] leading-[1.85] text-slate-800"
             dangerouslySetInnerHTML={{ __html: bodyHtml }}
           />

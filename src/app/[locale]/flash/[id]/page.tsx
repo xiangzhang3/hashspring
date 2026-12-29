@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import FlashDetailClient from './FlashDetailClient';
 import { fetchFlashBySlug } from '@/lib/server/flash-content';
+import { paragraphsFromBody } from '@/lib/flash-paragraphs';
 import { flashDetailUrl } from '@/lib/seo';
 
 export const revalidate = 60;
@@ -19,9 +20,8 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const article = lookup.status === 'ok' ? lookup.item : null;
   const slugTitle = decodeURIComponent(params.id).replace(/-[a-z0-9]{4,10}$/, '').replace(/-/g, ' ');
   const title = article?.title || slugTitle || 'Flash News';
-  const rawDesc = article?.description || article?.body || '';
-  const cleanDesc = rawDesc.replace(/\{[\s]*"@context"[\s\S]*?\}(?:\s*\})*\s*/g, '').replace(/<[^>]+>/g, '').trim().slice(0, 160);
-  const description = (cleanDesc.length > 20 ? cleanDesc : null) || `Latest crypto flash news: ${title}`;
+  const preview = paragraphsFromBody(article?.body || article?.description).join(' ').slice(0, 160);
+  const description = preview || title;
   const canonicalSlug = article?.id || params.id;
   const pageUrl = flashDetailUrl(locale, canonicalSlug);
   const category = article?.category || 'Crypto';
@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     openGraph: {
       title,
       description,
-      type: 'article',
+      type: preview ? 'article' : 'website',
       url: pageUrl,
       siteName: 'HashSpring',
       section: category,
@@ -148,18 +148,18 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
 
   const article = lookup.item;
   const pageUrl = flashDetailUrl(locale, article.id);
-  const description = article.body || article.description || '';
+  const description = paragraphsFromBody(article.body || article.description).join('\n\n');
 
   return (
     <>
-      <ArticleJsonLd
+      {description && <ArticleJsonLd
         title={article.title}
         description={description}
         url={pageUrl}
         datePublished={article.publishedAt}
         category={article.category}
         source={article.source || 'HashSpring'}
-      />
+      />}
       <BreadcrumbJsonLd locale={locale} title={article.title} />
       <FlashDetailClient
         locale={locale}

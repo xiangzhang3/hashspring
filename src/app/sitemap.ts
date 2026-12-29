@@ -1,8 +1,9 @@
+import { unstable_noStore as noStore } from 'next/cache';
 import type { MetadataRoute } from 'next';
 import { fetchArticleSitemapRows } from '@/lib/server/articles';
 import { fetchAuthorDirectory } from '@/lib/server/authors';
 import { fetchFlashSitemapRows } from '@/lib/server/flash-content';
-import { generateSeoSlug } from '@/lib/seo';
+import { analysisDetailUrl, generateSeoSlug } from '@/lib/seo';
 
 const BASE_URL = 'https://www.hashspring.com';
 const LOCALES = ['en', 'zh', 'fil'];
@@ -77,11 +78,20 @@ export default async function sitemap({ id }: { id: number }): Promise<MetadataR
 
   // ── Sitemap 1: Analysis articles ──
   if (id === 1) {
-    const { rows } = await fetchArticleSitemapRows(2000);
+    // Metadata routes otherwise freeze the set of available languages at build time.
+    noStore();
+    const { rows, unavailable } = await fetchArticleSitemapRows(2000);
+    if (unavailable) throw new Error('Article sitemap is temporarily unavailable');
     const pages: MetadataRoute.Sitemap = [];
     for (const row of rows) {
-      const pubDate = row.published_at ? new Date(row.published_at) : now;
-      pages.push(...localized(`/analysis/${row.slug}`, pubDate, 'weekly', 0.75));
+      const languages = Object.fromEntries(row.editions.map(lang => [lang, analysisDetailUrl(lang, row.slug)]));
+      for (const lang of row.editions) {
+        pages.push({
+          url: languages[lang], alternates: { languages },
+          lastModified: new Date(row.editorial_updated_at || row.published_at),
+          changeFrequency: 'weekly', priority: 0.75,
+        });
+      }
     }
     return pages;
   }
