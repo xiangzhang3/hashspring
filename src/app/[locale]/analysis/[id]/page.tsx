@@ -1,4 +1,5 @@
 import { OptionalPanel } from '@/components/OptionalPanel';
+import { balanceArchiveFragment } from '@/lib/server/archive-fragment';
 import { cache, Suspense } from 'react';
 import Link from 'next/link';
 import { headers } from 'next/headers';
@@ -210,7 +211,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const article = lookup.article;
 
   const localizedArticle = await localizedDetail(article, locale);
-  incrementViews(localizedArticle.id);
+  if (headers().get('user-agent') !== 'HashSpring-ReaderCheck/1.0') incrementViews(localizedArticle.id);
 
   const related = fetchRelatedArticles(localizedArticle.id).then(rows => localizeArticleList(rows, locale)).catch(() => []);
   const englishPending = Boolean((localizedArticle as Article & { englishPending?: boolean }).englishPending && locale === 'en');
@@ -290,7 +291,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
       </div>
 
       <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[1fr_340px] lg:gap-10">
-        <article>
+        <article data-hs-story={localizedArticle.slug} data-hs-pending={localizedArticle.englishPending || undefined}>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <span className="rounded bg-red-500 px-3 py-1 text-[11px] font-extrabold text-white">
               {isEn ? 'ANALYSIS' : '分析'}
@@ -328,7 +329,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           </div>
 
           {deck ? (
-            <div className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
+            <div data-hs-summary={archiveOnly || undefined} className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
               <b className="mb-1.5 block text-[13px] text-slate-500">{archiveOnly ? archiveLabels[locale][0] : isEn ? 'Summary' : '摘要'}</b>
               <div>{deck}</div>
               {sourceUrl && (
@@ -366,7 +367,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
 
           <div
             className="article-body max-w-[760px] text-[16px] leading-[1.85] text-slate-800"
-            dangerouslySetInnerHTML={{ __html: bodyHtml }}
+            dangerouslySetInnerHTML={{ __html: balanceArchiveFragment(bodyHtml) }}
           />
 
           {Array.isArray(localizedArticle.tags) && localizedArticle.tags.length > 0 && (

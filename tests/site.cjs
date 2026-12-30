@@ -1,4 +1,6 @@
 const assert=require('node:assert/strict'), http=require('node:http'),{spawn}=require('node:child_process');
+require('tsx/cjs');
+const {inspectDocument}=require('../src/lib/server/publication-check');
 const row={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8',pub_date:new Date().toISOString(),title_en:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',lang:'en',body_en:'Historical report on bitcoin markets and the Coldcard incident. '.repeat(24),description:'Historical description.',source:'Test',category:'BTC'};
 let posts=0,lastWrite;
 const db=http.createServer((req,res)=>{
@@ -31,6 +33,10 @@ db.listen(34822,'127.0.0.1',async()=>{
    const page=await fetch(host+'/'+lang+'/flash/'+slug);
    assert.equal(page.status,200,slug);
    const html=await page.text();
+   if (slug===row.content_hash && lang==='en') {
+     const canonical='/en/flash/'+item.id;
+     assert.equal(inspectDocument(html,canonical,false).outcome,'ok');
+   }
    assert(html.includes(item.title.slice(0,7)),slug);
    assert(!html.includes('Article Not Found'));
  }
