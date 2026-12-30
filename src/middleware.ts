@@ -2,7 +2,8 @@ import { preferred, isPreview } from '@/lib/regions';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { analysisExists, probeAnalysisStore } from '@/lib/server/articles';
-import { probeAuthor } from '@/lib/server/authors';
+import { authorAliasTarget } from '@/lib/authors';
+import { fetchAuthorBySlug } from '@/lib/server/authors';
 import { probeFlashBySlug } from '@/lib/server/flash-content';
 import { unavailableResponse } from '@/lib/server/unavailable';
 
@@ -118,12 +119,18 @@ export async function middleware(request: NextRequest) {
   const authorMatch = pathname.match(/^\/(en|zh|fil)\/author\/([^/]+)$/);
   if (authorMatch && authorMatch[2] !== NOT_FOUND_SEGMENT) {
     const locale = authorMatch[1];
-    const exists = await probeAuthor(authorMatch[2]);
-    if (exists === 'no') {
+    const lookup = await fetchAuthorBySlug(authorMatch[2]);
+    if (lookup.status === 'missing') {
       return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
     }
-    if (exists === 'unknown') {
+    if (lookup.status === 'unavailable') {
       return unavailableResponse('analysis');
+    }
+    const target = authorAliasTarget(authorMatch[2]);
+    if (target && target === lookup.author.slug) {
+      const canonical = request.nextUrl.clone();
+      canonical.pathname = '/' + locale + '/author/' + encodeURIComponent(target);
+      return NextResponse.redirect(canonical, 308);
     }
   }
 
