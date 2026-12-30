@@ -53,11 +53,15 @@ const englishSource = {
 const extraFeed = [94, 95].map((id) => ({
   ...stored,
   id,
+  is_pinned: id === 95,
   slug: 'samir-feed-fixture-' + id,
   title_en: 'Samir feed fixture ' + id,
   published_at: '2026-12-23T00:00:00.000Z',
 }));
 
+let offline = false;
+let withdrawn = false;
+let authorScans = 0;
 const translated = {
   ...stored, id: 96, slug: 'translated-analysis', author: 'Ethan Tan',
   title_fil: 'Siyam na tagapag-isyu', content_fil: 'Magkaiba ang dami ng produkto at halaga sa merkado.',
@@ -70,7 +74,20 @@ function matchArticle(url) {
   const slugEq = parsed.searchParams.get('slug');
   if (slugEq && slugEq.startsWith('eq.')) {
     const slug = decodeURIComponent(slugEq.slice(3));
+    if (withdrawn && slug === stored.slug) return [];
+    if (slug.startsWith('archive-summary')) return [{ ...englishSource, slug, content: '', content_html: '',
+      source_url: slug.endsWith('bad') ? 'javascript:alert(1)' : 'https://example.org/news?a=1&b=2' }];
+    if (slug === 'weird-tags') return [{ ...stored, slug, tags: 'not an array',
+      content_en: 'English article text with <script>alert(1)</script> and & symbols here.',
+      content_html_en: '' }];
     return rows.filter((row) => row.slug === slug);
+  }
+  const order = parsed.searchParams.get('order');
+  if (order === 'is_pinned.desc.nullslast,published_at.desc,id.desc') {
+    const sorted = [...rows].sort((a, b) => Number(!!b.is_pinned) - Number(!!a.is_pinned)
+      || b.published_at.localeCompare(a.published_at) || b.id - a.id);
+    const offset = Number(parsed.searchParams.get('offset'));
+    return sorted.slice(offset, offset + Number(parsed.searchParams.get('limit')));
   }
   return rows;
 }
@@ -89,6 +106,13 @@ const db = http.createServer((req, res) => {
     return;
   }
   if ((req.url || '').includes('/articles')) {
+    const query = new URL(req.url, 'http://localhost').searchParams;
+    if (query.get('select')?.startsWith('author')) authorScans++;
+    if (offline) {
+      res.statusCode = 503;
+      res.end('{}');
+      return;
+    }
     res.end(JSON.stringify(matchArticle(req.url || '')));
     return;
   }
@@ -103,9 +127,9 @@ function startApp() {
       PATH: process.env.PATH,
       NODE_ENV: 'production',
       NEXT_TELEMETRY_DISABLED: '1',
-      SUPABASE_URL: 'http://127.0.0.1:34732',
+      SUPABASE_URL: 'http://127.0.0.1:' + db.address().port,
       SUPABASE_SERVICE_KEY: 'local-fixture',
-      NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:34732',
+      NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:' + db.address().port,
       NEXT_PUBLIC_SUPABASE_ANON_KEY: 'local-fixture',
     },
     stdio: 'inherit',
@@ -124,7 +148,7 @@ async function waitForApp() {
   throw new Error('app did not start');
 }
 
-db.listen(34732, '127.0.0.1', async () => {
+db.listen(0, '127.0.0.1', async () => {
   const app = startApp();
   try {
     await waitForApp();
@@ -172,11 +196,24 @@ db.listen(34732, '127.0.0.1', async () => {
     assert.doesNotMatch(listEn, /特约作者/);
     assert.doesNotMatch(listEn, />分析</);
     assert.match(listEn, />Analysis</);
+    assert.match(listEn, />Pinned</);
+    assert.ok(listEn.indexOf('href="/en/analysis/samir-feed-fixture-95"') <
+      listEn.indexOf('href="/en/analysis/' + englishSource.slug + '"'), 'older pinned article precedes newer reports');
     assert.match(listEn, /There Are Nine Issuers of On-Chain US Stocks/);
     assert.doesNotMatch(listEn, /链上美股有九家发行方/);
 
     const listZh = await (await fetch(host + '/zh/analysis')).text();
     assert.match(listZh, />分析</);
+    assert.match(listZh, />置頂</);
+    // The home page can serve the build-time snapshot until the first 30s ISR cycle.
+    let home = '';
+    for (let n = 0; n < 38; n++) {
+      home = await (await fetch(host + '/en')).text();
+      if (home.includes('PINNED ANALYSIS')) break;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    assert.match(home, /PINNED ANALYSIS/);
+    assert.match(home, /href="\/en\/analysis\/samir-feed-fixture-95"/);
     assert.doesNotMatch(listZh, /特约作者/);
 
     async function detail(locale, row) {
@@ -186,6 +223,8 @@ db.listen(34732, '127.0.0.1', async () => {
     }
     const fallback = await detail('fil', partial);
     assert.match(fallback, /Wala pang salin sa Filipino/);
+    const reader = await (await fetch(host + '/api/analysis-reader?locale=fil&id=' + partial.slug)).text();
+    assert.match(reader, /rel="canonical" href="https:\/\/www.hashspring.com\/en\/analysis\/title-only"/);
     assert.match(fallback, /<h1 lang="en"/);
     assert.match(fallback, /rel="canonical" href="https:\/\/www.hashspring.com\/en\/analysis\/title-only"/);
     assert.doesNotMatch(fallback, /"@type":"NewsArticle"|Pamagat lamang|noindex/);
@@ -214,6 +253,79 @@ db.listen(34732, '127.0.0.1', async () => {
     assert.match(blankHtml, /BreadcrumbList/);
     assert.doesNotMatch(blankHtml, /"@type":"NewsArticle"|"articleBody":""/);
     console.log('Analysis editions and empty flash page checks passed');
+    assert.equal(authorScans, 0, 'bylines should not scan the directory');
+    assert.equal((await fetch(host + '/en/analysis/never-published')).status, 404);
+    assert.equal((await fetch(host + '/api/analysis-reader?locale=en&id=never-published')).status, 404);
+    assert.equal((await fetch(host + '/api/analysis-reader?locale=xx&id=' + stored.slug)).status, 404);
+    const escaped = await fetch(host + '/api/analysis-reader?locale=en&id=weird-tags');
+    assert.equal(escaped.status, 200);
+    const safeText = await escaped.text();
+    assert.doesNotMatch(safeText, /<script>/);
+    assert.match(safeText, /&amp; symbols/);
+    for (const [locale, label] of [['en','Archived summary'],['zh','存檔摘要'],['fil','Buod mula sa archive']]) {
+      const url = host + '/api/analysis-reader?locale=' + locale + '&id=archive-summary';
+      const normal = await (await fetch(host + '/' + locale + '/analysis/archive-summary')).text();
+      assert.ok(normal.includes(label) && normal.includes('href="https://example.org/news?a=1&amp;b=2"'));
+      const archived = await fetch(url);
+      assert.equal(archived.status, 200);
+      const html = await archived.text();
+      assert.ok(html.includes(label) && html.includes(englishSource.excerpt));
+      assert.ok(html.includes('href="https://example.org/news?a=1&amp;b=2"'));
+      const data = await (await fetch(url + '&format=json')).json();
+      assert.equal(data.body, label + '\n\n' + englishSource.excerpt);
+      assert.equal(data.sourceUrl, 'https://example.org/news?a=1&b=2');
+      assert.doesNotMatch(await (await fetch(url + '-bad')).text(), /javascript:/);
+    }
+    withdrawn = true;
+    assert.equal((await fetch(host + '/en/analysis/' + stored.slug)).status, 404, 'confirmed withdrawal wins');
+    assert.equal((await fetch(host + '/api/analysis-reader?format=json&locale=en&id=' + stored.slug)).status, 404);
+    const withdrawnFlight = await fetch(host + '/en/analysis/' + stored.slug, { headers: { RSC: '1' } });
+    assert.doesNotMatch(await withdrawnFlight.text(), /Guest author Samir argues/);
+    const forged = await fetch(host + '/en/analysis/' + stored.slug, {
+      headers: { RSC: '1', 'x-hs-analysis-checked': '1' },
+    });
+    assert.doesNotMatch(await forged.text(), /Guest author Samir argues/);
+    withdrawn = false;
+
+    // No reader call for this article before the outage. Its cache must have
+    // been seeded by the ordinary production page, not by a separate warm-up.
+    offline = true;
+    const warm = await fetch(host + '/en/analysis/' + stored.slug);
+    assert.equal(warm.status, 200, 'cached article should survive failed probe');
+    assert.equal(warm.headers.get('x-hashspring-reader'), '1');
+    const readable = await warm.text();
+    assert.match(readable, /Guest author Samir argues/);
+    assert.doesNotMatch(readable, /<script|链上美股也不能用一个成交额概括/);
+    assert.ok(readable.includes('rel="canonical" href="https://www.hashspring.com/en/analysis/' + stored.slug + '"'));
+    const json = await fetch(host + '/api/analysis-reader?format=json&locale=en&id=' + stored.slug);
+    assert.equal(json.status, 200);
+    const view = await json.json();
+    assert.deepEqual(Object.keys(view).sort(), ['author', 'body', 'pending', 'title']);
+    assert.match(view.body, /Guest author Samir argues/);
+    const warmZh = await fetch(host + '/zh/analysis/' + chinese.slug);
+    assert.match(await warmZh.text(), /链上美股也不能用一个成交额概括/);
+    const pending = await (await fetch(host + '/en/analysis/' + chinese.slug)).text();
+    assert.match(pending, /noindex, follow/);
+    assert.match(pending, /Read the original in Chinese/);
+    assert.doesNotMatch(pending, /链上美股也不能用一个成交额概括/);
+    const list = await fetch(host + '/en/analysis');
+    assert.equal(list.status, 200);
+    const readerList = await list.text();
+    assert.ok(readerList.includes('href="/en/analysis/' + stored.slug + '"'));
+    assert.match(readerList, /<ul><li><a href="\/en\/analysis\/samir-feed-fixture-95"/);
+    const flight = await fetch(host + '/en/analysis/' + stored.slug, { headers: { RSC: '1' } });
+    assert.match(flight.headers.get('content-type'), /text\/x-component/);
+    assert.match(await flight.text(), /Guest author Samir argues/);
+    const cold = await fetch(host + '/en/analysis/not-cached');
+    assert.equal(cold.status, 503);
+    assert.equal(cold.headers.get('retry-after'), '120');
+    assert.match(cold.headers.get('cache-control'), /no-store/);
+    assert.match(cold.headers.get('x-robots-tag'), /noindex/);
+    offline = false;
+    const recovered = await fetch(host + '/en/analysis/' + stored.slug);
+    assert.equal(recovered.headers.get('x-hashspring-reader'), null);
+    assert.match(await recovered.text(), /"@type":"NewsArticle"/);
+    console.log('English article page and refresh recovery checks passed');
   } catch (error) {
     console.error(error);
     process.exitCode = 1;

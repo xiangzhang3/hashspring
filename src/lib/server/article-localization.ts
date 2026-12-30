@@ -100,6 +100,12 @@ export async function localizeArticleDetail<T extends LocalizableArticle>(
       content_html: stripHtml(html || '') ? html : '',
     });
   }
+  // Keep excerpt-only archive entries readable in both the page and recovery reader.
+  // They are not full translations and are not included in the list of editions.
+  if (!readableBody(article.content, article.content_html) &&
+      usablePublicText(article.title, 'en') && usablePublicText(article.excerpt, 'en')) {
+    return withPublicArticleDisplay({ ...tagged, editions, contentLocale: 'en' as const });
+  }
   // Preserve the source on a partial import, without presenting it as a ready edition.
   if (locale === 'zh') return withPublicArticleDisplay({ ...article, editions });
   return withPublicArticleDisplay({
@@ -109,4 +115,20 @@ export async function localizeArticleDetail<T extends LocalizableArticle>(
     excerpt: locale === 'fil' ? usablePublicText(article.excerpt_fil, 'fil') : usablePublicText(article.excerpt_en, 'en'),
     content: '', content_html: '', englishPending: true,
   });
+}
+
+export const archiveLabels = {
+  en: ['Archived summary', 'Read the original article'],
+  zh: ['存檔摘要', '閱讀原文'],
+  fil: ['Buod mula sa archive', 'Basahin ang orihinal na artikulo'],
+};
+
+export function publicSource(value: string) {
+  try {
+    const url = new URL(value);
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
+      return url.href;
+    }
+  } catch { /* A malformed source must not prevent reading the summary. */ }
+  return undefined;
 }

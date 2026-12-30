@@ -1,5 +1,6 @@
 'use client';
 
+import { OptionalPanel } from '@/components/OptionalPanel';
 import { DailyLinks } from '@/components/DailyLinks';
 import { useState, useEffect } from 'react';
 import type { Locale, Dictionary } from '@/lib/i18n';
@@ -15,7 +16,7 @@ interface Props {
   locale: Locale;
   articleId: string;
   dict: Dictionary;
-  initialArticle?: FlashItem | null;
+  initialArticle: FlashItem;
 }
 
 // ── Coin keyword detection for inline links ──
@@ -64,7 +65,7 @@ function extractDomain(url: string): string {
 }
 
 function findArticleById(items: FlashItem[], id: string) {
-  const decodedId = decodeURIComponent(id);
+  const decodedId = id;
   const shortHash = decodedId.match(/-([a-z0-9]{4,10})$/i)?.[1] || decodedId;
   const idx = items.findIndex(item => item.id === decodedId || item.id.endsWith(`-${shortHash}`) || item.id === shortHash);
   if (idx !== -1) {
@@ -81,128 +82,33 @@ function findArticleById(items: FlashItem[], id: string) {
   return { article: null, prevArticle: null, nextArticle: null, related: [], moreNews: items.slice(0, 5) };
 }
 
-export default function FlashDetailClient({ locale, articleId, dict, initialArticle = null }: Props) {
+// Recommendations are optional. Never replace or clear the server's article
+// after hydration, even if a newer list is delayed, incomplete or malformed.
+export default function FlashDetailClient({ locale, articleId, dict, initialArticle: article }: Props) {
   const isEn = locale === 'en';
-  const [article, setArticle] = useState<FlashItem | null>(initialArticle);
-  const [prevArticle, setPrevArticle] = useState<FlashItem | null>(null);
-  const [nextArticle, setNextArticle] = useState<FlashItem | null>(null);
-  const [related, setRelated] = useState<FlashItem[]>([]);
-  const [moreNews, setMoreNews] = useState<FlashItem[]>([]);
-  const [loading, setLoading] = useState(!initialArticle);
-  const [error, setError] = useState(false);
-  const [summaryParagraphs, setSummaryParagraphs] = useState<string[]>(() => paragraphsFromBody(initialArticle?.body || initialArticle?.description));
-  const [summaryLoading, setSummaryLoading] = useState(false);
+  const summaryParagraphs = paragraphsFromBody(article.body || article.description);
   const [copied, setCopied] = useState(false);
+  const [neighbors, setNeighbors] = useState<FlashItem[]>([]);
+  const { prevArticle, nextArticle, related: sameCategory, moreNews } = findArticleById(neighbors, article.id);
+  const related = sameCategory.length ? sameCategory : moreNews;
 
   useEffect(() => {
-    let cancelled = false;
-    if (!initialArticle) {
-      setLoading(true);
-      setError(false);
-      setArticle(null);
-      setSummaryParagraphs([]);
-      setPrevArticle(null);
-      setNextArticle(null);
-    }
-    async function fetchData() {
-      let foundArticle: FlashItem | null = initialArticle || null;
-      let relatedItems: FlashItem[] = [];
-      let moreItems: FlashItem[] = [];
-
-      try {
-        // Phase 1: 尝试从最近的列表中查找（有上下文：前后文章、相关推荐）
-        const res = await fetch(`/api/flash-news?locale=${locale}`);
-        if (res.ok) {
-          const items: FlashItem[] = await res.json();
-          if (Array.isArray(items) && items.length > 0) {
-            if (cancelled) return;
-            const result = findArticleById(items, articleId);
-            if (result.article) {
-              foundArticle = initialArticle || result.article;
-              setPrevArticle(result.prevArticle);
-              setNextArticle(result.nextArticle);
-              relatedItems = result.related.length > 0 ? result.related : result.moreNews;
-              moreItems = result.moreNews;
-            } else {
-              // 列表里没找到但有其他文章可做推荐
-              moreItems = items.slice(0, 5);
-            }
-          }
-        }
-      } catch (e) {
-        console.warn('Failed to fetch list:', e);
-      }
-
-      // Phase 2: 列表里没找到 → 按 slug 直接查 Supabase 单条记录
-      if (!foundArticle) {
-        try {
-          const singleRes = await fetch(`/api/flash-news?slug=${encodeURIComponent(articleId)}&locale=${locale}`);
-          if (singleRes.ok) {
-            const singleItem = await singleRes.json();
-            if (singleItem && singleItem.id) {
-              foundArticle = singleItem as FlashItem;
-            }
-          }
-        } catch (e) {
-          console.warn('Failed to fetch single article:', e);
-        }
-      }
-
-      if (cancelled) return;
-      if (foundArticle) {
-        setArticle(foundArticle);
-        setRelated(relatedItems.length > 0 ? relatedItems : moreItems);
-        setMoreNews(moreItems);
-        setLoading(false);
-        setSummaryParagraphs(paragraphsFromBody(foundArticle.body || foundArticle.description));
-        return;
-      }
-
-      if (initialArticle) {
-        setArticle(initialArticle);
-        setRelated(moreItems);
-        setMoreNews(moreItems);
-        setLoading(false);
-        return;
-      }
-
-      setError(true);
-      setLoading(false);
-    }
-    fetchData();
-    return () => { cancelled = true; };
-  }, [locale, articleId, initialArticle]);
-
-  // Loading state
-  if (loading) {
-    return (
-      <div className="max-w-[1200px] mx-auto px-5 py-12">
-        <div className="animate-pulse space-y-4">
-          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/4" />
-          <div className="h-8 bg-gray-200 dark:bg-gray-700 rounded w-3/4" />
-          <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-1/2" />
-          <div className="h-32 bg-gray-200 dark:bg-gray-700 rounded mt-8" />
-        </div>
-      </div>
-    );
-  }
-
-  // Error / not found
-  if (error || !article) {
-    return (
-      <div className="max-w-[1200px] mx-auto px-5 py-12 text-center">
-        <h1 className="text-2xl font-bold mb-4">{isEn ? 'Article temporarily unavailable' : '快訊暫時無法載入'}</h1>
-        <p className="text-gray-500 mb-6">
-          {isEn
-            ? 'Please retry shortly.'
-            : '請稍後再試。'}
-        </p>
-        <Link href={`/${locale}/flashnews`} className="text-blue-500 hover:underline">
-          {isEn ? 'View All Flash News →' : '查看全部快訊 →'}
-        </Link>
-      </div>
-    );
-  }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6500);
+    fetch(`/api/flash-news?locale=${locale}`, { signal: controller.signal })
+      .then(res => res.ok ? res.json() : [])
+      .then(rows => {
+        if (controller.signal.aborted || !Array.isArray(rows)) return;
+        setNeighbors(rows.filter(row => row && typeof row.id === 'string' && row.id &&
+          typeof row.title === 'string' && row.title && typeof row.category === 'string' &&
+          ['time','description','body','source','level','link','analysis','comment'].every(
+            field => row[field] == null || typeof row[field] === 'string'
+          )));
+      })
+      .catch(() => { /* The primary story remains readable without recommendations. */ })
+      .finally(() => clearTimeout(timeout));
+    return () => { clearTimeout(timeout); controller.abort(); };
+  }, [locale, articleId]);
 
   const detectedCoins = detectCoins(article.title);
   const sourceDomain = article.link ? extractDomain(article.link) : '';
@@ -342,16 +248,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
 
               {summaryParagraphs.length===1 && <p className="mb-3 text-xs text-gray-500">{isEn?'Brief update · See the source for further details.':locale==='zh'?'簡訊 · 更多細節請參閱原始報導。':'Maikling balita · Basahin ang orihinal na ulat.'}</p>}
               {/* 正文渲染 — 支持 Markdown 格式 */}
-              {summaryLoading ? (
-                <div className="space-y-3 animate-pulse">
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-full" />
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-11/12" />
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-5/6" />
-                  <div className="h-3 bg-transparent rounded w-full" />
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-full" />
-                  <div className="h-4 bg-gray-200 dark:bg-gray-700 rounded w-10/12" />
-                </div>
-              ) : summaryParagraphs.length > 0 ? (
+              {summaryParagraphs.length > 0 ? (
                 <div className="article-body flash-reading">
                   {summaryParagraphs.map((para, idx) => {
                     const trimmed = para.trim();
@@ -622,7 +519,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
           {/* ═══ Prev / Next ═══ */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-gray-200 dark:border-gray-700 pt-6 mb-8">
             {prevArticle ? (
-              <Link
+              <Link prefetch={false}
                 href={`/${locale}/flash/${encodeURIComponent(prevArticle.id)}`}
                 className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 no-underline hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
               >
@@ -631,7 +528,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
               </Link>
             ) : <div />}
             {nextArticle ? (
-              <Link
+              <Link prefetch={false}
                 href={`/${locale}/flash/${encodeURIComponent(nextArticle.id)}`}
                 className="p-4 rounded-lg border border-gray-200 dark:border-gray-700 no-underline text-right hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
               >
@@ -650,7 +547,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
                   {isEn ? 'Related Flash News' : '相关快讯'}
                 </h2>
               </div>
-              <FlashFeed items={related} locale={locale} />
+              <OptionalPanel name="FlashRecommendations"><FlashFeed items={related} locale={locale} /></OptionalPanel>
             </div>
           )}
         </article>
@@ -658,8 +555,8 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
         {/* ═══ RIGHT SIDEBAR ═══ */}
         <aside className="flex flex-col gap-6">
           <div className="sticky top-20 flex flex-col gap-6">
-            <MarketWidget dict={dict} />
-            <MarketHeatmap locale={locale} />
+            <OptionalPanel name="FlashQuotes"><MarketWidget dict={dict} /></OptionalPanel>
+            <OptionalPanel name="FlashHeatmap"><MarketHeatmap locale={locale} /></OptionalPanel>
             <DailyLinks locale={locale} />
           </div>
         </aside>

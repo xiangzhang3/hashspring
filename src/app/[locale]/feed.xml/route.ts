@@ -133,7 +133,7 @@ export async function GET(
     }
   }
 
-  const articleResult = await fetchAnalysisList(20, 0);
+  const articleResult = await fetchAnalysisList(20, 0, 'latest');
   for (const row of articleResult.articles) {
     const itemTitle = publicTitleForLocale(row, locale);
     const itemDesc = publicExcerptForLocale(row, locale);

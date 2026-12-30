@@ -1,13 +1,9 @@
-const ts=require('typescript'),fs=require('fs'),assert=require('node:assert/strict');
-function load(name){
- const exports={};
- const js=ts.transpileModule(fs.readFileSync('src/lib/'+name+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- new Function('exports','require',js)(exports,n=>load(n.replace('./','')));
- return exports;
-}
-const {lookupArchive,resolveFlash,lookupFilter}=load('flash-lookup');
-const {generateSeoSlug}=load('seo');
-const {parseCommand,validateCopy}=load('editor');
+const assert=require('node:assert/strict');
+require('tsx/cjs');
+const {findArchiveMatch,lookupArchive,resolveFlash,lookupFilter}=require('../src/lib/flash-lookup');
+const {generateSeoSlug}=require('../src/lib/seo');
+const {parseCommand,validateCopy}=require('../src/lib/editor');
+const {probeFlashBySlug}=require('../src/lib/server/flash-content');
 const cold={title:'Coldcard exploit sparks Bitcoin flight, ‘bullish’ crypto consolidation: Hodler’s Digest, August 2',content_hash:'coldcard-exploit-sparks-bitcoin-flight-bullish-cry-5de13ed8'};
 const alias='coldcard-exploit-sparks-bitcoin-flight-bullish-crypto-consol-coldcard';
 const samples=[cold,{title:'Market overview',content_hash:'market_overview_20260405'},{title:'Report',content_hash:'h0196460d7641'},{title:'中文',content_hash:'hzqlz6'},{title:'A different headline',content_hash:'some-alt-title-12345678'}];
@@ -27,6 +23,37 @@ async function test(){
  assert.equal(resolveFlash(samples,alias),cold);
  assert.equal(resolveFlash([cold,{...cold,content_hash:cold.content_hash.slice(0,-8)+'22222222'}],alias),undefined);
  assert.equal(lookupFilter('bad,query'),null);
+ let probes=0;
+ assert.equal(await findArchiveMatch(alias,async query=>{
+   probes++;
+   const params=new URL(query,'http://localhost').searchParams;
+   assert.equal(params.get('select'),'content_hash,title,title_en');
+   assert(!params.has('content_hash'));
+   return [cold];
+ }),cold);
+ assert.equal(probes,1);
+ assert.equal(await findArchiveMatch(alias,async()=>undefined),undefined);
+ assert.equal(await findArchiveMatch(alias,async()=>[]),null);
+ // An archived hit should cost only one index request, including in zh.
+ // Failed checks must yield to the regional reader, without edge retries.
+ const originalFetch=global.fetch;
+ const originalEnv=process.env;
+ try {
+   process.env={SUPABASE_URL:'http://localhost',SUPABASE_SERVICE_KEY:'fixture'};
+   const requests=[];
+   global.fetch=async url=>{
+     requests.push(new URL(url).searchParams.get('select'));
+     return Response.json([cold]);
+   };
+   assert.equal(await probeFlashBySlug(alias,'zh'),'ok');
+   assert.deepEqual(requests,['content_hash,title,title_en']);
+   global.fetch=async()=>{requests.push('timeout');throw new DOMException('timeout','TimeoutError')};
+   assert.equal(await probeFlashBySlug(alias,'en'),'unavailable');
+   assert.deepEqual(requests,['content_hash,title,title_en','timeout']);
+ } finally {
+   global.fetch=originalFetch;
+   process.env=originalEnv;
+ }
  assert.equal(await lookupArchive(alias,'*',async()=>undefined),undefined);
  assert.equal(await lookupArchive(alias,'*',async()=>[]),null);
  let count=0;

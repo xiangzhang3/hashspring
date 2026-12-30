@@ -5,9 +5,12 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import FlashDetailClient from './FlashDetailClient';
 import { fetchFlashBySlug } from '@/lib/server/flash-content';
+import { unstable_noStore as noStore } from 'next/cache';
 import { paragraphsFromBody } from '@/lib/flash-paragraphs';
 import { flashDetailUrl } from '@/lib/seo';
 
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const revalidate = 60;
 
 const getFlashLookup = cache(async (id: string, locale: string) => fetchFlashBySlug(id, locale));
@@ -18,7 +21,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   if (lookup.status === 'missing') notFound();
 
   const article = lookup.status === 'ok' ? lookup.item : null;
-  const slugTitle = decodeURIComponent(params.id).replace(/-[a-z0-9]{4,10}$/, '').replace(/-/g, ' ');
+  const slugTitle = params.id.replace(/-[a-z0-9]{4,10}$/, '').replace(/-/g, ' ');
   const title = article?.title || slugTitle || 'Flash News';
   const preview = paragraphsFromBody(article?.body || article?.description).join(' ').slice(0, 160);
   const description = preview || title;
@@ -132,6 +135,7 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
   }
 
   if (lookup.status === 'unavailable') {
+    noStore();
     return (
       <div className="max-w-[800px] mx-auto px-5 py-16">
         <h1 className="text-2xl font-bold mb-4">
@@ -162,6 +166,7 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
       />}
       <BreadcrumbJsonLd locale={locale} title={article.title} />
       <FlashDetailClient
+        key={locale + article.id}
         locale={locale}
         articleId={params.id}
         dict={dict}

@@ -1,5 +1,7 @@
+import { OptionalPanel } from '@/components/OptionalPanel';
 import { cache, Suspense } from 'react';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 
 import { AuthorLink } from '@/components/AuthorLink';
@@ -13,8 +15,8 @@ import {
   prepareArticleBodyHtml,
   resolveCoverImage,
 } from '@/lib/article-media';
-import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
-import { fetchArticleBySlug, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
+import { archiveLabels, publicSource, localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
+import { fetchArticleBySlug, readVerifiedArticle, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { analysisDetailUrl, authorUrl } from '@/lib/seo';
@@ -23,6 +25,8 @@ import { authorBio, displayAuthorName, stripContributorPrefixFromText } from '@/
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { unstable_noStore as noStore } from 'next/cache';
 
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -30,7 +34,9 @@ const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABAS
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
 
 type Article = ArticleRecord;
-const lookupArticle = cache(fetchArticleBySlug);
+const lookupArticle = cache((id: string) =>
+  headers().get('x-hs-analysis-checked') === '1' ? fetchArticleBySlug(id) : readVerifiedArticle(id)
+);
 const localizedDetail = cache(localizeArticleDetail<Article>);
 
 async function incrementViews(articleId: number) {
@@ -44,6 +50,7 @@ async function incrementViews(articleId: number) {
         Authorization: `Bearer ${SUPABASE_KEY}`,
         'Content-Type': 'application/json',
       },
+      signal: AbortSignal.timeout(2000),
       body: JSON.stringify({ article_id: articleId }),
     });
   } catch {}
@@ -165,7 +172,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     robots: {
       // A readable English fallback consolidates with its original via canonical.
       // Reserve noindex for placeholders; do not combine it with a cross-language canonical.
-      index: !!contentLocale,
+      index: !!contentLocale || (locale === 'zh' && !!localizedArticle.excerpt?.trim()),
       follow: true,
       'max-snippet': -1,
       'max-image-preview': 'large' as const,
@@ -206,6 +213,9 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const originalInEnglish = contentLocale === 'en' && locale !== 'en';
   const bio = authorBio(localizedArticle.author, locale);
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
+  const archiveOnly = Boolean(deck && !localizedArticle.englishPending &&
+    !localizedArticle.content?.trim() && !localizedArticle.content_html?.trim() && !translatedContent);
+  const sourceUrl = archiveOnly ? publicSource(localizedArticle.source_url) : undefined;
   const readTime = getReadTime(localizedArticle);
   const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image, locale);
   const topic = articleTopicLabel(localizedArticle.title, locale);
@@ -226,7 +236,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
 
   return (
     <div className="bg-[#f6f8fb]">
-      {contentLocale === locale && <script
+      {editions.includes(locale) && !archiveOnly && <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
@@ -268,7 +278,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             {isEn ? 'Home' : '首页'}
           </Link>
           <span>/</span>
-          <Link href={`/${locale}/analysis`} className="text-[#0066FF] no-underline hover:underline">
+          <Link prefetch={false} href={`/${locale}/analysis`} className="text-[#0066FF] no-underline hover:underline">
             {isEn ? 'Analysis' : '分析'}
           </Link>
           <span>/</span>
@@ -289,7 +299,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           {originalInEnglish && (
             <p className="mb-4 rounded-lg bg-blue-50 p-3 text-sm text-slate-700">
               {locale === 'zh' ? '中文譯本尚未完成，以下顯示英文原文。' : 'Wala pang salin sa Filipino. Ang nasa ibaba ay ang bersiyon sa Ingles. '}
-              <Link className="text-blue-700 underline" href={pageUrl} hrefLang="en">
+              <Link prefetch={false} className="text-blue-700 underline" href={pageUrl} hrefLang="en">
                 {locale === 'zh' ? '閱讀英文版' : 'Basahin sa Ingles'}
               </Link>
             </p>
@@ -320,21 +330,26 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
                 </div>
               </div>
             </div>
-            <ArticleShareButtons title={localizedArticle.title} url={pageUrl} locale={locale} />
+            <OptionalPanel name="ArticleShareButtons"><ArticleShareButtons title={localizedArticle.title} url={pageUrl} locale={locale} /></OptionalPanel>
           </div>
 
           {deck ? (
             <div className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
-              <b className="mb-1.5 block text-[13px] text-slate-500">{isEn ? 'Summary' : '摘要'}</b>
-              <span lang={contentLocale}>{deck}</span>
+              <b className="mb-1.5 block text-[13px] text-slate-500">{archiveOnly ? archiveLabels[locale][0] : isEn ? 'Summary' : '摘要'}</b>
+              <div lang={contentLocale}>{deck}</div>
+              {sourceUrl && (
+                <a className="mt-2 inline-block text-blue-700 underline" href={sourceUrl} rel="noopener noreferrer">
+                  {archiveLabels[locale][1]}
+                </a>
+              )}
             </div>
           ) : null}
 
           <div className="mb-5 flex flex-wrap gap-4 text-[13px]">
-            <Link href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
+            <Link prefetch={false} href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
               {isEn ? 'More analysis →' : '更多分析 →'}
             </Link>
-            <Link href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
+            <Link prefetch={false} href={`/${locale}/analysis`} className="text-[#2563eb] no-underline hover:underline">
               {isEn ? 'All analysis →' : '全部分析 →'}
             </Link>
             <Link href={`/${locale}/market`} className="text-[#2563eb] no-underline hover:underline">
@@ -343,7 +358,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           </div>
 
           {englishPending && editions.includes('zh') && (
-            <Link href={`/zh/analysis/${encodeURIComponent(article.slug)}`} hrefLang="zh"
+            <Link prefetch={false} href={`/zh/analysis/${encodeURIComponent(article.slug)}`} hrefLang="zh"
               className="mb-4 inline-block text-[#0066FF] underline">
               {locale === 'fil' ? 'Basahin ang orihinal sa Tsino' : 'Read the original in Chinese'}
             </Link>
@@ -361,7 +376,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             dangerouslySetInnerHTML={{ __html: bodyHtml }}
           />
 
-          {localizedArticle.tags && localizedArticle.tags.length > 0 && (
+          {Array.isArray(localizedArticle.tags) && localizedArticle.tags.length > 0 && (
             <div className="mt-6 flex flex-wrap gap-2">
               {localizedArticle.tags.map((tag) => (
                 <span key={tag} className="rounded-full bg-indigo-50 px-3 py-1 text-xs text-indigo-800">
@@ -371,13 +386,13 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             </div>
           )}
 
-          <Suspense fallback={null}><BottomRelated rows={related} locale={locale} /></Suspense>
+          <OptionalPanel name="BottomRelated"><Suspense fallback={null}><BottomRelated rows={related} locale={locale} /></Suspense></OptionalPanel>
         </article>
 
         <aside className="flex flex-col gap-4">
-          <Suspense fallback={null}><SidebarRelated rows={related} locale={locale} /></Suspense>
-          <MarketWidget dict={dict} />
-          <MarketHeatmap locale={locale} />
+          <OptionalPanel name="SidebarRelated"><Suspense fallback={null}><SidebarRelated rows={related} locale={locale} /></Suspense></OptionalPanel>
+          <OptionalPanel name="MarketWidget"><MarketWidget dict={dict} /></OptionalPanel>
+          <OptionalPanel name="MarketHeatmap"><MarketHeatmap locale={locale} /></OptionalPanel>
           <DailyLinks locale={locale} />
         </aside>
       </div>
@@ -394,6 +409,7 @@ async function SidebarRelated({ rows, locale }: { rows: Promise<Article[]>; loca
       <h3 className="mb-2 text-base font-bold">{isEn ? 'Related analysis' : '相关分析'}</h3>
       {sidebarRelated.map((relatedArticle) => (
         <Link
+          prefetch={false}
           key={relatedArticle.id}
           href={`/${locale}/analysis/${relatedArticle.slug}`}
           className="block border-t border-slate-100 py-2.5 no-underline first:border-t-0 first:pt-0"
@@ -420,6 +436,7 @@ async function BottomRelated({ rows, locale }: { rows: Promise<Article[]>; local
       <div className="mt-3 space-y-3">
         {bottomRelated.map((relatedArticle) => (
           <Link
+            prefetch={false}
             key={relatedArticle.id}
             href={`/${locale}/analysis/${relatedArticle.slug}`}
             className="block rounded-xl border border-gray-200 bg-white px-4 py-3.5 no-underline"

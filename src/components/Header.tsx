@@ -64,6 +64,7 @@ export function Header({ dict, locale }: HeaderProps) {
             return (
               <Link
                 key={item}
+                prefetch={routes[i] === 'analysis' ? false : null}
                 href={href}
                 className={`px-2 xl:px-4 py-2 rounded-md text-base whitespace-nowrap no-underline transition-colors ${
                   isActive
@@ -113,8 +114,9 @@ export function Header({ dict, locale }: HeaderProps) {
                     key={lang.code}
                     onClick={() => {
                       setLangOpen(false);
+                      document.cookie = `hs-lang=${lang.code}; Path=/; Max-Age=31536000; SameSite=Lax`;
                       const newPath = pathname.replace(`/${locale}`, `/${lang.code}`) || `/${lang.code}`;
-                      router.push(newPath);
+                      router.push(newPath + window.location.search + window.location.hash);
                     }}
                     className={`w-full text-left px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
                       lang.code === locale
@@ -158,6 +160,7 @@ export function Header({ dict, locale }: HeaderProps) {
               return (
                 <Link
                   key={item}
+                  prefetch={routes[i] === 'analysis' ? false : null}
                   href={href}
                   onClick={() => setMenuOpen(false)}
                   className={`px-4 py-2.5 rounded-md text-base no-underline transition-colors ${

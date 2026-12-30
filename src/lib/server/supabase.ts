@@ -60,6 +60,7 @@ export async function supabaseSelect<T>(
   const timeoutMs = init?.timeoutMs ?? 8000;
   const retries = Math.max(0, init?.retries ?? 1);
   let lastStatus = 0;
+  let failure: 'http' | 'timeout' | 'network' = 'http';
   let lastSource: 'service' | 'anon' | 'none' = 'none';
 
   for (const { key, source } of keys) {
@@ -76,6 +77,7 @@ export async function supabaseSelect<T>(
           signal: AbortSignal.timeout(timeoutMs),
         });
         lastStatus = res.status;
+        failure = 'http';
         if (res.ok) {
           const data = (await res.json()) as T;
           return { ok: true, status: res.status, data, keySource: source };
@@ -93,7 +95,8 @@ export async function supabaseSelect<T>(
           break;
         }
         return { ok: false, status: res.status, data: null, unavailable: true, keySource: source };
-      } catch {
+      } catch (error) {
+        failure = error instanceof Error && /Timeout|Abort/.test(error.name) ? 'timeout' : 'network';
         lastStatus = 0;
         if (attempt < retries) {
           await sleep(150 * (attempt + 1));
@@ -103,6 +106,12 @@ export async function supabaseSelect<T>(
     }
   }
 
+  const table = query.split('?', 1)[0];
+  if (table === 'articles' || table === 'flash_news') {
+    console.warn('[article-read-failed]', JSON.stringify({ table, failure, status: lastStatus,
+      phase: query.includes('select=slug&') || query.includes('select=content_hash%2Ctitle%2Ctitle_en') ? 'lookup' : 'content',
+    }));
+  }
   return {
     ok: false,
     status: lastStatus,

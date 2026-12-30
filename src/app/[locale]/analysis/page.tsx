@@ -1,9 +1,10 @@
+import { cache } from 'react';
 import Link from 'next/link';
 
 import { Sidebar } from '@/components/Sidebar';
 import { generatedCoverPath } from '@/lib/generated-covers';
 import { localizeArticleList } from '@/lib/server/article-localization';
-import { fetchAnalysisList, probeAnalysisStore, type ArticleRecord } from '@/lib/server/articles';
+import { fetchAnalysisList, type ArticleRecord } from '@/lib/server/articles';
 import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors';
 import { supabaseSelect } from '@/lib/server/supabase';
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
@@ -11,6 +12,8 @@ import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import { unstable_noStore as noStore } from 'next/cache';
 
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -22,15 +25,15 @@ const EXCLUDED_FROM_HERO: string[] = [
 
 type Article = ArticleRecord;
 
-async function fetchArticles(page = 1, pageSize = 30): Promise<{ articles: Article[]; unavailable: boolean }> {
+const fetchArticles = cache(async (page: number, pageSize: number) => {
   const offset = (page - 1) * pageSize;
   return fetchAnalysisList(pageSize, offset);
-}
+});
 
 async function fetchArticleCount(): Promise<number> {
   const result = await supabaseSelect<Array<{ id: number }>>(
     'articles?select=id&category=eq.analysis&is_published=eq.true&limit=1000',
-    { revalidate: 120 },
+    { revalidate: 120, timeoutMs: 1500, retries: 0 },
   );
   if (!result.ok || !Array.isArray(result.data)) return 0;
   return result.data.length;
@@ -89,9 +92,9 @@ function getSourceLabel(article: Article, locale: Locale): string {
 export async function generateMetadata({ params, searchParams }: { params: { locale: string }; searchParams: {page?:string} }) {
   const locale = params.locale as Locale;
   const isEn = locale === 'en';
-  const store = await probeAnalysisStore();
-  if (store === 'unavailable') noStore();
   const n = Math.max(1,parseInt(searchParams.page || '1',10)||1);
+  const { unavailable } = await fetchArticles(n, 30);
+  if (unavailable) noStore();
   const suffix = n>1 ? '?page='+n : '';
   const heading = isEn ? 'Crypto Market Analysis' : locale==='zh' ? '加密市場深度分析' : 'Pagsusuri sa Merkado ng Crypto';
   const title = heading + (n>1 ? ' · '+n : '') + ' | HashSpring';
@@ -112,7 +115,7 @@ export async function generateMetadata({ params, searchParams }: { params: { loc
       url: pageUrl(locale),
       siteName: 'HashSpring',
     },
-    robots: store === 'unavailable' ? NOINDEX_ROBOTS : { index: true, follow: true },
+    robots: unavailable ? NOINDEX_ROBOTS : { index: true, follow: true },
   };
 }
 
@@ -145,15 +148,10 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
   const isEn = locale === 'en';
   const totalPages = Math.ceil(totalCount / pageSize);
 
-  // Build hero section: latest articles (excluding blocked slugs + pinned)
-  let heroPool = articles.filter(a => !EXCLUDED_FROM_HERO.includes(a.slug));
-  let featured: typeof articles[0] | undefined;
-  let topColumn: typeof articles;
-  let feed: typeof articles;
-
-    featured = heroPool[0];
-    topColumn = heroPool.slice(1, 3);
-    feed = heroPool.slice(3);
+  const heroPool = articles.filter(a => a.is_pinned || !EXCLUDED_FROM_HERO.includes(a.slug));
+  const featured = heroPool[0];
+  const topColumn = heroPool.slice(1, 3);
+  const feed = heroPool.slice(3);
 
   return (
     <div className="min-h-screen bg-[#f3f4f6]">
@@ -192,6 +190,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
           {featured && (
             <section className="mb-6 grid gap-5 border-b border-[var(--border-color)] pb-5 lg:grid-cols-[minmax(0,1.45fr)_280px]">
               <Link
+                prefetch={false}
                 href={`/${locale}/analysis/${featured.slug}`}
                 className="group overflow-hidden rounded-2xl border border-[var(--border-color)] bg-white"
               >
@@ -205,7 +204,9 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                 <div className="px-4 py-4 md:px-5 md:py-4">
                   <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[#8a6232]">
                     <span className="rounded-full border border-[#c4a15a]/40 bg-[#c4a15a]/15 px-3 py-1">
-                      {isEn ? 'Featured' : '精选'}
+                      {featured.is_pinned
+                        ? (isEn ? 'Pinned' : locale === 'fil' ? 'Naka-pin' : '置頂')
+                        : (isEn ? 'Featured' : '精选')}
                     </span>
                     <span className="rounded-full border border-[var(--border-color)] px-3 py-1 text-[var(--text-secondary)]">
                       {getSourceLabel(featured, locale)}
@@ -238,6 +239,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                 <div className="space-y-3">
                   {topColumn.map((article, index) => (
                     <Link
+                      prefetch={false}
                       key={article.id}
                       href={`/${locale}/analysis/${article.slug}`}
                       className="group block border-t border-[var(--border-color)] pt-3 first:border-t-0 first:pt-0"
@@ -278,6 +280,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
             <div>
               {feed.map((article) => (
                 <Link
+                  prefetch={false}
                   key={article.id}
                   href={`/${locale}/analysis/${article.slug}`}
                   className="group block border-b border-[var(--border-color)] py-6 last:border-b-0"
@@ -339,6 +342,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
               <nav className="mt-10 flex items-center justify-center gap-2 border-t border-[var(--border-color)] pt-6">
                 {currentPage > 1 && (
                   <Link
+                    prefetch={false}
                     href={`/${locale}/analysis${currentPage === 2 ? '' : `?page=${currentPage - 1}`}`}
                     className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:bg-[#8a6232] hover:text-white"
                   >
@@ -359,6 +363,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                   }
                   return (
                     <Link
+                      prefetch={false}
                       key={pageNum}
                       href={`/${locale}/analysis${pageNum === 1 ? '' : `?page=${pageNum}`}`}
                       className={`rounded-lg px-3.5 py-2 text-sm font-medium no-underline transition-colors ${
@@ -374,6 +379,7 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
 
                 {currentPage < totalPages && (
                   <Link
+                    prefetch={false}
                     href={`/${locale}/analysis?page=${currentPage + 1}`}
                     className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-secondary)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] no-underline transition-colors hover:bg-[#8a6232] hover:text-white"
                   >

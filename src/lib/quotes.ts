@@ -8,10 +8,11 @@ export interface Quote {
   price_change_percentage_7d_in_currency?:number;
 }
 export function usable(rows:Quote[], now=Date.now()){
+  if (!Array.isArray(rows)) return [];
   return rows.filter(c=>{
     const age=now-Date.parse(c?.last_updated);
     return age>=-30000 && age<300000 && Number.isFinite(c.current_price) && c.current_price>0
-      && !!c.id && Number.isFinite(c.price_change_percentage_24h);
+      && typeof c.id === "string" && !!c.id && Number.isFinite(c.price_change_percentage_24h);
   });
 }
 export function formatPrice(p:number){

@@ -38,6 +38,9 @@ export default function CoinGeckoTrending({ locale = 'en' }: { locale?: string }
         const res = await fetch('/api/coingecko-trending');
         if (!res.ok) throw new Error('fetch failed');
         const json = await res.json();
+        if (!Array.isArray(json?.coins) || !json.coins.every((coin: TrendingCoin) =>
+          typeof coin?.name === 'string' && typeof coin.symbol === 'string' &&
+          Number.isFinite(coin.priceUsd) && Number.isFinite(coin.change24h))) return;
         if (!cancelled) setData(json);
       } catch {
         // silent

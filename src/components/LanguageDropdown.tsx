@@ -49,7 +49,9 @@ export function LanguageDropdown({ currentLocale = 'en' }: { currentLocale?: str
               key={lang.code}
               onClick={() => {
                 setOpen(false);
-                router.push(`/${lang.code}`);
+                document.cookie = `hs-lang=${lang.code}; Path=/; Max-Age=31536000; SameSite=Lax`;
+                const path = window.location.pathname.replace(/^\/(en|fil|zh)(?=\/|$)/, `/${lang.code}`);
+                router.push(path + window.location.search + window.location.hash);
               }}
               className={`w-full text-left px-4 py-2.5 text-[13px] transition-colors cursor-pointer ${
                 lang.code === currentLocale

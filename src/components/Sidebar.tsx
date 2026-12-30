@@ -1,3 +1,4 @@
+import { OptionalPanel } from '@/components/OptionalPanel';
 import { DailyLinks } from '@/components/DailyLinks';
 import Link from 'next/link';
 import { MarketWidget } from './MarketWidget';
@@ -15,25 +16,25 @@ export function Sidebar({ dict, locale = 'en' }: { dict: Dictionary; locale?: Lo
     <aside className="flex flex-col gap-6">
 
       {/* Fear & Greed Index — 恐惧贪婪指数 */}
-      <FearGreedGauge locale={locale} />
+      <OptionalPanel name="FearGreedGauge"><FearGreedGauge locale={locale} /></OptionalPanel>
 
       {/* Market Widget — 实时币价 */}
-      <MarketWidget dict={dict} />
+      <OptionalPanel name="MarketWidget"><MarketWidget dict={dict} /></OptionalPanel>
 
       {/* Key Indicators — 行业关键指标 (参照 PANews) */}
-      <MarketIndicators locale={locale as Locale} />
+      <OptionalPanel name="MarketIndicators"><MarketIndicators locale={locale as Locale} /></OptionalPanel>
 
       {/* DeFi TVL — DeFi 总锁仓量 */}
-      <DefiTVLWidget locale={locale} />
+      <OptionalPanel name="DefiTVLWidget"><DefiTVLWidget locale={locale} /></OptionalPanel>
 
       {/* Market Heatmap */}
-      <MarketHeatmap locale={locale} />
+      <OptionalPanel name="MarketHeatmap"><MarketHeatmap locale={locale} /></OptionalPanel>
 
       {/* CoinGecko Trending Searches — 热搜币种 */}
-      <CoinGeckoTrending locale={locale} />
+      <OptionalPanel name="CoinGeckoTrending"><CoinGeckoTrending locale={locale} /></OptionalPanel>
 
       {/* Event Calendar — 事件日历 (参照 PANews) */}
-      <EventCalendar locale={locale as Locale} />
+      <OptionalPanel name="EventCalendar"><EventCalendar locale={locale as Locale} /></OptionalPanel>
 
       {/* Daily briefing */}
       <DailyLinks locale={locale} />

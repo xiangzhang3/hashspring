@@ -34,6 +34,25 @@ db.listen(34822,'127.0.0.1',async()=>{
    assert(html.includes(item.title.slice(0,7)),slug);
    assert(!html.includes('Article Not Found'));
  }
+ for(const suffix of ['.', '%E3%80%82']){
+   const original='/en/flash/'+row.content_hash;
+   const copied=await fetch(host+original+suffix+'?src=x',{redirect:'manual'});
+   assert.equal(copied.status,308);
+   const canonical=new URL(copied.headers.get('location'));
+   assert.equal(canonical.pathname,original);
+   assert.equal(canonical.search,'?src=x');
+ }
+ const reader=host+'/api/analysis-reader?kind=flash&locale=en&id='+row.content_hash;
+ const readable=await fetch(reader);
+ assert.equal(readable.status,200);
+ const text=await readable.text();
+ assert.match(text,/Historical report on bitcoin markets/);
+ assert.match(text,/href="\/en\/flashnews"/);
+ assert.doesNotMatch(text,/<script/);
+ const json=await (await fetch(reader+'&format=json&recovery=dom&translated=1')).json();
+ assert.equal(json.title,row.title_en);
+ assert.match(json.body,/Historical report on bitcoin markets/);
+ assert.equal((await fetch(reader+'%2Finvalid')).status,404);
  const daily=await (await fetch(host+'/en/daily')).text();
  assert(daily.includes('Coldcard exploit')&&daily.includes('/en/feed.xml'));
  const news=await (await fetch(host+'/news-sitemap.xml')).text();
