@@ -1,5 +1,13 @@
 const assert = require('node:assert/strict');
 require('tsx/cjs');
+const {balanceArchiveFragment} = require('../src/lib/server/archive-fragment');
+const clipped = '<div class="news_detail"><p>Archived text.</p><p><img src="/badge"></p><p style="margin-top:4px">';
+const fixed = balanceArchiveFragment(clipped);
+assert.match(fixed,/Archived text\./);
+assert.match(fixed,/<\/div>$/);
+assert.equal(balanceArchiveFragment(fixed),fixed);
+const intact='<div><p>Text</p><table><tbody><tr><td>1</td></tr></tbody></table></div>';
+assert.equal(balanceArchiveFragment(intact),intact);
 const {storyPath,inspectDocument,runPublicationChecks} = require('../src/lib/server/publication-check');
 const {GET} = require('../src/app/api/cron/check-publications/route');
 const job = {kind:'flash',locale:'en',content_hash:'whale-4f1e19ad',source_title:'China Merchants Bank',live_at:'2026-12-30T05:00:00Z',attempt:1,details:[]};

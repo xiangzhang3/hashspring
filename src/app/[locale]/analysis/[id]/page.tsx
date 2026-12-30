@@ -1,4 +1,5 @@
 import { OptionalPanel } from '@/components/OptionalPanel';
+import { balanceArchiveFragment } from '@/lib/server/archive-fragment';
 import { cache, Suspense } from 'react';
 import Link from 'next/link';
 import { headers } from 'next/headers';
@@ -366,7 +367,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
 
           <div
             className="article-body max-w-[760px] text-[16px] leading-[1.85] text-slate-800"
-            dangerouslySetInnerHTML={{ __html: bodyHtml }}
+            dangerouslySetInnerHTML={{ __html: balanceArchiveFragment(bodyHtml) }}
           />
 
           {Array.isArray(localizedArticle.tags) && localizedArticle.tags.length > 0 && (
