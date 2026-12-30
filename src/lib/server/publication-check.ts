@@ -1,10 +1,27 @@
 import { generateSeoSlug, SITE_URL, SITE_LOCALES, type SiteLocale } from '@/lib/seo';
 import { getSupabaseUrl } from '@/lib/server/supabase';
 
-// Use the same HTML parser as this pinned Next build. Never execute page scripts here.
-type Element = { textContent: string; getAttribute(name:string): string | undefined;
-  querySelector(selector:string): Element | null; querySelectorAll(selector:string): Element[]; remove():void };
-const { parse } = require('next/dist/compiled/node-html-parser') as { parse: (html:string)=>Element };
+import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5';
+
+function attr(node:Tree.Element, name:string) {
+  return node.attrs.find(a=>a.name===name)?.value;
+}
+function visible(node:Tree.Element) {
+  return !['script','style','noscript','template'].includes(node.tagName) && attr(node,'hidden')===undefined;
+}
+function find(root:Tree.ParentNode, match:(node:Tree.Element)=>boolean): Tree.Element | undefined {
+  for (const child of root.childNodes) {
+    if (!('tagName' in child) || !visible(child)) continue;
+    if (match(child)) return child;
+    const nested = find(child,match);
+    if (nested) return nested;
+  }
+}
+function text(root?:Tree.Element):string {
+  if (!root) return '';
+  return root.childNodes.map(child => 'value' in child ? child.value :
+    ('tagName' in child && visible(child) ? text(child) : '')).join('');
+}
 export const CHECK_AGENT = 'HashSpring-ReaderCheck/1.0';
 type Outcome = 'ok' | 'summary' | 'fallback' | 'pending' | 'failed' | 'slow';
 type Result = { outcome: Outcome; reason: string; chars: number };
@@ -21,20 +38,20 @@ export function storyPath(j: Pick<Job,'kind'|'locale'|'slug'|'source_title'|'con
 
 export function inspectDocument(html:string, path:string, fallback:boolean):Result {
   const doc = parse(html);
-  for (const el of doc.querySelectorAll('script,style,noscript,template,[hidden]')) el.remove();
   const failed = (reason:string):Result => ({outcome:'failed',reason,chars:0});
-  const area = doc.querySelector('main') || doc;
-  const title = area.querySelector('h1')?.textContent?.trim();
+  const area = find(doc,el=>el.tagName==='main') || doc;
+  const title = text(find(area,el=>el.tagName==='h1')).trim();
   if (!title || /Something went wrong|An unexpected error occurred|temporarily unavailable|发生了意外错误|出了一些问题|暫時無法載入|暂时无法加载|出问题了/i.test(title)) return failed('error-or-title');
-  const canonical = doc.querySelector('link[rel=canonical]')?.getAttribute('href');
+  const link = find(doc,el=>el.tagName==='link' && attr(el,'rel')==='canonical');
+  const canonical = link && attr(link,'href');
   if (!canonical || decodeURIComponent(canonical) !== decodeURIComponent(SITE_URL+path)) return failed('wrong-canonical');
-  const story = area.querySelector('article');
+  const story = find(area,el=>el.tagName==='article');
   if (!story) return failed('no-article');
-  if (!fallback && story.getAttribute('data-hs-story') !== decodeURIComponent(path.split('/').pop()!)) return failed('wrong-article');
-  if (story.getAttribute('data-hs-pending') || /English translation pending/i.test(title)) return {outcome:'pending',reason:'translation',chars:0};
-  const summary = story.querySelector('[data-hs-summary]');
-  const body = story.querySelector('.article-body');
-  const chars = (summary || body)?.textContent.replace(/\s+/g,' ').trim().length || 0;
+  if (!fallback && attr(story,'data-hs-story') !== decodeURIComponent(path.split('/').pop()!)) return failed('wrong-article');
+  if (attr(story,'data-hs-pending') || /English translation pending/i.test(title)) return {outcome:'pending',reason:'translation',chars:0};
+  const summary = find(story,el=>attr(el,'data-hs-summary')==='true');
+  const body = find(story,el=>attr(el,'class')?.split(/\s+/).includes('article-body')===true);
+  const chars = text(summary || body).replace(/\s+/g,' ').trim().length || 0;
   if (!chars) return failed('empty-body');
   if (fallback) return {outcome:'fallback',reason:'reader',chars};
   return summary ? {outcome:'summary',reason:'archived-excerpt',chars} : {outcome:'ok',reason:'body',chars};
