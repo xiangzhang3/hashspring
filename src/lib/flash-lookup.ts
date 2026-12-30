@@ -37,8 +37,8 @@ export function resolveFlash<T extends Entry>(rows:T[], slug:string):T|undefined
   return matches.length===1 ? matches[0] : undefined;
 }
 
-export async function lookupArchive<T extends Entry>(
-  slug:string, fields:string, read:(query:string)=>Promise<T[]|undefined>
+export async function findArchiveMatch<T extends Entry>(
+  slug:string, read:(query:string)=>Promise<T[]|undefined>
 ): Promise<T|null|undefined> {
   const filter=lookupFilter(slug);
   if(!filter) return null;
@@ -51,8 +51,14 @@ export async function lookupArchive<T extends Entry>(
     if(batch.length<500) break;
     if(offset>=9500) return undefined;
   }
-  const found=resolveFlash(candidates,slug);
-  if(!found) return null;
+  return resolveFlash(candidates,slug) ?? null;
+}
+
+export async function lookupArchive<T extends Entry>(
+  slug:string, fields:string, read:(query:string)=>Promise<T[]|undefined>
+): Promise<T|null|undefined> {
+  const found=await findArchiveMatch(slug,read);
+  if(!found) return found;
   const params=new URLSearchParams({select:fields,content_hash:'eq.'+found.content_hash,limit:'1'});
   const full=await read('flash_news?'+params);
   return full?.[0]?.content_hash===found.content_hash ? full[0] : undefined;

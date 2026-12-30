@@ -1,5 +1,5 @@
 import {recoveredFlash} from '@/lib/recovered';
-import {lookupArchive} from '@/lib/flash-lookup';
+import {findArchiveMatch, lookupArchive} from '@/lib/flash-lookup';
 import { NextRequest } from 'next/server';
 import type { FlashItem } from '@/components/FlashFeed';
 import { extractShortHash, generateSeoSlug } from '@/lib/seo';
@@ -238,6 +238,29 @@ export async function fetchFlashList(locale: string, limit = 30, revalidate = 0)
     return { items: fallback.slice(0, limit), unavailable: false };
   }
   return { items: [], unavailable: !result.ok };
+}
+
+// The edge only decides whether a 404 is certain. A timeout must pass
+// through to the regional server, which also has the published data cache.
+// Do not fetch, translate or render an archived story in middleware.
+export async function probeFlashBySlug(slug: string, locale: string): Promise<'ok' | 'missing' | 'unavailable'> {
+  let decoded: string;
+  try { decoded = decodeURIComponent(slug); } catch { return 'missing'; }
+  if (recoveredFlash(decoded, locale)) return 'ok';
+  const deadline = Date.now() + 1500;
+  type Candidate = Pick<FlashRow, 'content_hash' | 'title' | 'title_en'>;
+  const match = await findArchiveMatch<Candidate>(decoded, async query => {
+    const timeoutMs = deadline - Date.now();
+    if (timeoutMs <= 0) return undefined;
+    const result = await supabaseSelect<Candidate[]>(query, {
+      revalidate: 60, timeoutMs, retries: 0,
+    });
+    return result.ok ? result.data : undefined;
+  });
+  if (match) return 'ok';
+  if (match === undefined) return 'unavailable';
+  // A recent item can still exist in the feed while ingestion catches up.
+  return (await fetchFallbackBySlug(decoded, locale)).status;
 }
 
 export async function fetchFlashBySlug(slug: string, locale: string): Promise<FlashLookup> {

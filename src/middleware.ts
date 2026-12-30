@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { analysisExists, probeAnalysisStore } from '@/lib/server/articles';
 import { probeAuthor } from '@/lib/server/authors';
-import { fetchFlashBySlug } from '@/lib/server/flash-content';
+import { probeFlashBySlug } from '@/lib/server/flash-content';
 import { unavailableResponse } from '@/lib/server/unavailable';
 
 const VALID_LOCALES = ['en', 'zh', 'fil'];
@@ -150,8 +150,8 @@ export async function middleware(request: NextRequest) {
         canonical.pathname = '/' + locale + '/flash/' + clean;
         return NextResponse.redirect(canonical, 308);
       }
-      const lookup = await fetchFlashBySlug(id, locale);
-      if (lookup.status === 'missing') {
+      const status = await probeFlashBySlug(id, locale);
+      if (status === 'missing') {
         return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
       }
       return NextResponse.next();
