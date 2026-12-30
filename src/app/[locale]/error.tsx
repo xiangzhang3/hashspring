@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, usePathname } from 'next/navigation';
+import { useParams, usePathname, useSearchParams } from 'next/navigation';
 
 const i18n = {
   en: {
@@ -11,6 +11,7 @@ const i18n = {
     home: 'Go Home',
     loading: 'Loading article…',
     full: 'Open full page',
+    reader: 'Open text version',
     original: 'Read the original in Chinese',
   },
   zh: {
@@ -20,6 +21,7 @@ const i18n = {
     home: '返回首页',
     loading: '正在載入文章…',
     full: '開啟完整頁面',
+    reader: '開啟純文字版',
     original: '閱讀中文原文',
   },
   fil: {
@@ -29,6 +31,7 @@ const i18n = {
     home: 'Uwi',
     loading: 'Kinukuha ang artikulo…',
     full: 'Buksan ang buong pahina',
+    reader: 'Buksan ang bersyong teksto',
     original: 'Basahin ang orihinal sa Chinese',
   },
 };
@@ -47,7 +50,12 @@ export default function Error({
   const t = i18n[locale as keyof typeof i18n] || i18n.en;
 
   const path = usePathname();
+  const search = useSearchParams();
+  const isAnalysisList = /^\/(?:en|zh|fil)\/analysis\/?$/.test(path);
   const id = path?.match(/^\/(?:en|zh|fil)\/analysis\/([^/]+)\/?$/)?.[1];
+  const reader = new URLSearchParams({ locale });
+  if (id) reader.set('id', id);
+  if (isAnalysisList) reader.set('page', search.get('page') || '1');
   const [result, setResult] = useState<{ path: string; article: Reading | null }>();
 
   useEffect(() => {
@@ -99,11 +107,16 @@ export default function Error({
       {error.digest && <p className="mb-4 text-xs text-gray-500" translate="no">ID {error.digest}</p>}
       <div className="flex items-center justify-center gap-4">
         <button
-          onClick={() => error.digest ? window.location.reload() : reset()}
+          onClick={() => (id || isAnalysisList || error.digest) ? window.location.reload() : reset()}
           className="px-6 py-2.5 rounded-lg bg-[#0066FF] text-white text-sm font-bold hover:bg-[#0055DD] transition-colors"
         >
           {t.retry}
         </button>
+        {(isAnalysisList || id) && (
+          <a href={'/api/analysis-reader?' + reader} className="text-sm font-medium text-blue-600 underline">
+            {t.reader}
+          </a>
+        )}
         <a
           href={`/${locale}`}
           className="px-6 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"

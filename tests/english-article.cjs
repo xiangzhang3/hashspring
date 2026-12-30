@@ -53,6 +53,7 @@ const englishSource = {
 const extraFeed = [94, 95].map((id) => ({
   ...stored,
   id,
+  is_pinned: id === 95,
   slug: 'samir-feed-fixture-' + id,
   title_en: 'Samir feed fixture ' + id,
   published_at: '2026-12-23T00:00:00.000Z',
@@ -73,6 +74,13 @@ function matchArticle(url) {
       content_en: 'English article text with <script>alert(1)</script> and & symbols here.',
       content_html_en: '' }];
     return rows.filter((row) => row.slug === slug);
+  }
+  const order = parsed.searchParams.get('order');
+  if (order === 'is_pinned.desc.nullslast,published_at.desc,id.desc') {
+    const sorted = [...rows].sort((a, b) => Number(!!b.is_pinned) - Number(!!a.is_pinned)
+      || b.published_at.localeCompare(a.published_at) || b.id - a.id);
+    const offset = Number(parsed.searchParams.get('offset'));
+    return sorted.slice(offset, offset + Number(parsed.searchParams.get('limit')));
   }
   return rows;
 }
@@ -174,11 +182,24 @@ db.listen(0, '127.0.0.1', async () => {
     assert.doesNotMatch(listEn, /特约作者/);
     assert.doesNotMatch(listEn, />分析</);
     assert.match(listEn, />Analysis</);
+    assert.match(listEn, />Pinned</);
+    assert.ok(listEn.indexOf('href="/en/analysis/samir-feed-fixture-95"') <
+      listEn.indexOf('href="/en/analysis/' + englishSource.slug + '"'), 'older pinned article precedes newer reports');
     assert.match(listEn, /There Are Nine Issuers of On-Chain US Stocks/);
     assert.doesNotMatch(listEn, /链上美股有九家发行方/);
 
     const listZh = await (await fetch(host + '/zh/analysis')).text();
     assert.match(listZh, />分析</);
+    assert.match(listZh, />置頂</);
+    // The home page can serve the build-time snapshot until the first 30s ISR cycle.
+    let home = '';
+    for (let n = 0; n < 38; n++) {
+      home = await (await fetch(host + '/en')).text();
+      if (home.includes('PINNED ANALYSIS')) break;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    assert.match(home, /PINNED ANALYSIS/);
+    assert.match(home, /href="\/en\/analysis\/samir-feed-fixture-95"/);
     assert.doesNotMatch(listZh, /特约作者/);
 
     assert.equal(authorScans, 0, 'bylines should not scan the directory');
@@ -224,7 +245,9 @@ db.listen(0, '127.0.0.1', async () => {
     assert.doesNotMatch(pending, /链上美股也不能用一个成交额概括/);
     const list = await fetch(host + '/en/analysis');
     assert.equal(list.status, 200);
-    assert.ok((await list.text()).includes('href="/en/analysis/' + stored.slug + '"'));
+    const readerList = await list.text();
+    assert.ok(readerList.includes('href="/en/analysis/' + stored.slug + '"'));
+    assert.match(readerList, /<ul><li><a href="\/en\/analysis\/samir-feed-fixture-95"/);
     const flight = await fetch(host + '/en/analysis/' + stored.slug, { headers: { RSC: '1' } });
     assert.match(flight.headers.get('content-type'), /text\/x-component/);
     assert.match(await flight.text(), /Guest author Samir argues/);

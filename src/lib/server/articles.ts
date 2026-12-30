@@ -3,6 +3,7 @@ import { supabaseSelect } from '@/lib/server/supabase';
 
 export interface ArticleRecord {
   id: number;
+  is_pinned?: boolean;
   slug: string;
   title: string;
   excerpt: string;
@@ -72,11 +73,17 @@ export async function fetchArticleBySlug(rawSlug: string): Promise<ArticleLookup
   return { status: 'missing' };
 }
 
-export async function fetchAnalysisList(limit = 30, offset = 0): Promise<{ articles: ArticleRecord[]; unavailable: boolean }> {
-  const result = await supabaseSelect<ArticleRecord[]>(
-    `articles?select=${LIST_SELECT}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}&offset=${offset}`,
+export async function fetchAnalysisList(limit = 30, offset = 0, order: 'editorial' | 'latest' = 'editorial'): Promise<{ articles: ArticleRecord[]; unavailable: boolean }> {
+  // Sort before pagination so the pinned article is not repeated on a later page.
+  const query = (pin: boolean) => supabaseSelect<ArticleRecord[]>(
+    `articles?select=${LIST_SELECT}${pin ? ',is_pinned' : ''}&category=eq.analysis&is_published=eq.true` +
+    `&order=${pin ? 'is_pinned.desc.nullslast,' : ''}published_at.desc,id.desc&limit=${limit}&offset=${offset}`,
     { revalidate: 120, timeoutMs: 3000 },
   );
+  const editorial = order === 'editorial';
+  let result = await query(editorial);
+  // Older preview databases and a stale REST schema cache may lack the column.
+  if (editorial && !result.ok && result.status === 400) result = await query(false);
   if (!result.ok || !Array.isArray(result.data)) return { articles: [], unavailable: true };
   const articles = result.data.map(publicArticle);
   return { articles, unavailable: false };

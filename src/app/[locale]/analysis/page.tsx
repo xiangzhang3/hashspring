@@ -146,15 +146,10 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
   const isEn = locale === 'en';
   const totalPages = Math.ceil(totalCount / pageSize);
 
-  // Build hero section: latest articles (excluding blocked slugs + pinned)
-  let heroPool = articles.filter(a => !EXCLUDED_FROM_HERO.includes(a.slug));
-  let featured: typeof articles[0] | undefined;
-  let topColumn: typeof articles;
-  let feed: typeof articles;
-
-    featured = heroPool[0];
-    topColumn = heroPool.slice(1, 3);
-    feed = heroPool.slice(3);
+  const heroPool = articles.filter(a => a.is_pinned || !EXCLUDED_FROM_HERO.includes(a.slug));
+  const featured = heroPool[0];
+  const topColumn = heroPool.slice(1, 3);
+  const feed = heroPool.slice(3);
 
   return (
     <div className="min-h-screen bg-[#f3f4f6]">
@@ -207,7 +202,9 @@ export default async function AnalysisPage({ params, searchParams }: { params: {
                 <div className="px-4 py-4 md:px-5 md:py-4">
                   <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[#8a6232]">
                     <span className="rounded-full border border-[#c4a15a]/40 bg-[#c4a15a]/15 px-3 py-1">
-                      {isEn ? 'Featured' : '精选'}
+                      {featured.is_pinned
+                        ? (isEn ? 'Pinned' : locale === 'fil' ? 'Naka-pin' : '置頂')
+                        : (isEn ? 'Featured' : '精选')}
                     </span>
                     <span className="rounded-full border border-[var(--border-color)] px-3 py-1 text-[var(--text-secondary)]">
                       {getSourceLabel(featured, locale)}
