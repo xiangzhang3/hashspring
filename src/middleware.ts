@@ -30,7 +30,9 @@ function recoverAnalysis(request: NextRequest, locale: string, id?: string) {
   url.searchParams.set('locale', locale);
   if (id) url.searchParams.set('id', id);
   else url.searchParams.set('page', request.nextUrl.searchParams.get('page') || '1');
-  return NextResponse.rewrite(url);
+  const headers = new Headers(request.headers);
+  headers.set('x-hs-reader-probe', '1');
+  return NextResponse.rewrite(url, { request: { headers } });
 }
 
 function requestHost(request: NextRequest): string {

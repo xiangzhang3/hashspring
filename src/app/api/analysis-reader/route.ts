@@ -9,6 +9,8 @@ import { unavailableResponse } from '@/lib/server/unavailable';
 
 // Reuse the page's published-only fetches (including their Next data cache).
 // Never cache the recovery response, or depend on app layouts, widgets or JS.
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const dynamic = 'force-dynamic';
 
 const labels = {
@@ -45,6 +47,26 @@ a{color:#1355b9}h1{font-size:1.8rem;line-height:1.3}.article-body{white-space:pr
 }
 
 export async function GET(request: NextRequest) {
+  const response = await readContent(request);
+  // Separate client-reported failures from the middleware's database fallback.
+  const q = request.nextUrl.searchParams;
+  const reason = q.get('recovery');
+  const fromProbe = request.headers.get('x-hs-reader-probe') === '1';
+  if (fromProbe || (reason && ['server', 'dom', 'chunk', 'network', 'render'].includes(reason))) {
+    console.warn('[reader-recovery]', JSON.stringify({
+      reason: fromProbe ? 'database-probe' : reason,
+      kind: q.get('kind') === 'flash' ? 'flash' : 'analysis',
+      locale: SITE_LOCALES.includes(q.get('locale') as SiteLocale) ? q.get('locale') : 'unknown',
+      slug: (q.get('id') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(-100),
+      translated: q.get('translated') === '1',
+      digest: /^\d{1,16}$/.test(q.get('digest') || '') ? q.get('digest') : undefined,
+      status: response.status,
+    }));
+  }
+  return response;
+}
+
+async function readContent(request: NextRequest) {
   const query = request.nextUrl.searchParams;
   const locale = query.get('locale') as SiteLocale;
   if (!SITE_LOCALES.includes(locale)) return missing();

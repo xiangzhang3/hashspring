@@ -4,6 +4,8 @@ import { Sidebar } from '@/components/Sidebar';
 import LiveFlashFeed from '@/components/LiveFlashFeed';
 import { fetchFlashList } from '@/lib/server/flash-content';
 
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const revalidate = 30;
 
 export async function generateMetadata({ params }: { params: { locale: string } }) {
