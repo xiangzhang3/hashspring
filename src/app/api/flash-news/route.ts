@@ -1053,6 +1053,8 @@ async function fetchSingleBySlug(slug: string, locale: string): Promise<FlashIte
 }
 
 // ─── Main API Handler ───────────────────────────────────────
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const revalidate = 15; // 15s ISR cache — Supabase 数据更新更快
 
 export async function GET(request: NextRequest) {

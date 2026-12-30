@@ -24,6 +24,8 @@ import { displayAuthorName, stripContributorPrefixFromText } from '@/lib/authors
 import { NOINDEX_ROBOTS } from '@/lib/server/unavailable';
 import { unstable_noStore as noStore } from 'next/cache';
 
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 

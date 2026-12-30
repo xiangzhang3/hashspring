@@ -38,6 +38,16 @@ const i18n = {
 
 type Reading = { title: string; author: string; body: string; pending: boolean };
 
+// Send a bounded category on the existing recovery request. Error messages,
+// DOM content, referrers and stack traces must not be included.
+function failureKind(error: Error & { digest?: string }) {
+  if (error.digest) return 'server';
+  if (/removeChild|insertBefore|not a child/i.test(error.message)) return 'dom';
+  if (/ChunkLoadError|Loading chunk|dynamically imported module/i.test(error.name + ' ' + error.message)) return 'chunk';
+  if (/network|failed to fetch|load failed/i.test(error.message)) return 'network';
+  return 'render';
+}
+
 export default function Error({
   error,
   reset,
@@ -67,7 +77,9 @@ export default function Error({
     const controller = new AbortController();
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 8000);
-    const query = new URLSearchParams({ locale, id, format: 'json' });
+    const query = new URLSearchParams({ locale, id, format: 'json', recovery: failureKind(error) });
+    if (/^\d{1,16}$/.test(error.digest || '')) query.set('digest', error.digest!);
+    if (document.documentElement.matches('.translated-ltr, .translated-rtl')) query.set('translated', '1');
     if (isFlash) query.set('kind', 'flash');
     // A single independent read. Do not reload the broken route in a loop.
     fetch('/api/analysis-reader?' + query, { cache: 'no-store', signal: controller.signal })
@@ -85,7 +97,7 @@ export default function Error({
   }, [error, path, locale, id, isFlash]);
 
   if (id && result?.path !== path) {
-    return <p role="status" className="mx-auto max-w-3xl px-5 py-10">{t.loading}</p>;
+    return <p translate="no" role="status" className="mx-auto max-w-3xl px-5 py-10">{t.loading}</p>;
   }
 
   const article = result?.path === path && result.article;

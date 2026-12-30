@@ -49,7 +49,7 @@ db.listen(34822,'127.0.0.1',async()=>{
  assert.match(text,/Historical report on bitcoin markets/);
  assert.match(text,/href="\/en\/flashnews"/);
  assert.doesNotMatch(text,/<script/);
- const json=await (await fetch(reader+'&format=json')).json();
+ const json=await (await fetch(reader+'&format=json&recovery=dom&translated=1')).json();
  assert.equal(json.title,row.title_en);
  assert.match(json.body,/Historical report on bitcoin markets/);
  assert.equal((await fetch(reader+'%2Finvalid')).status,404);

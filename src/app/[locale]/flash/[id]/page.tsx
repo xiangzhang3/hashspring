@@ -8,6 +8,8 @@ import { fetchFlashBySlug } from '@/lib/server/flash-content';
 import { unstable_noStore as noStore } from 'next/cache';
 import { flashDetailUrl } from '@/lib/seo';
 
+// Run the article read near the Supabase primary (ap-southeast-2).
+export const preferredRegion = 'syd1';
 export const revalidate = 60;
 
 const getFlashLookup = cache(async (id: string, locale: string) => fetchFlashBySlug(id, locale));
