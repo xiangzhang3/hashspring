@@ -1,3 +1,4 @@
+import { socialImage, X_ACCOUNT } from '@/lib/share-card';
 import { OptionalPanel } from '@/components/OptionalPanel';
 import { balanceArchiveFragment } from '@/lib/server/archive-fragment';
 import { cache, Suspense } from 'react';
@@ -11,7 +12,6 @@ import { DailyLinks } from '@/components/DailyLinks';
 import { MarketHeatmap } from '@/components/MarketHeatmap';
 import { MarketWidget } from '@/components/MarketWidget';
 import {
-  absoluteCoverUrl,
   articleTopicLabel,
   prepareArticleBodyHtml,
   resolveCoverImage,
@@ -140,10 +140,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const rawDesc = cleanExcerpt(localizedArticle.excerpt || '') || localizedArticle.title;
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
   const canonicalUrl = analysisDetailUrl(locale, article.slug);
-  const ogImage = absoluteCoverUrl(
-    resolveCoverImage(article.slug, article.cover_image, locale),
-    `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`,
-  );
+  const ogImage = socialImage('analysis', locale, localizedArticle.title, article.cover_image);
 
   return {
     title: seoTitle,
@@ -173,9 +170,10 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     },
     twitter: {
       card: 'summary_large_image',
+      site: X_ACCOUNT,
       title: localizedArticle.title,
       description: seoDesc,
-      images: [ogImage],
+      images: [{ url: ogImage, alt: localizedArticle.title }],
     },
     robots: {
       index: !(locale === 'en' && (localizedArticle as Article & { englishPending?: boolean }).englishPending),
@@ -269,7 +267,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
             inLanguage: locale === 'zh' ? 'zh-Hant' : locale === 'fil' ? 'fil' : 'en',
             articleSection: 'Crypto Analysis',
             wordCount: localizedArticle.char_count || undefined,
-            image: { '@type': 'ImageObject', url: absoluteCoverUrl(coverImage, coverImage), width: 1200, height: 630 },
+            image: { '@type': 'ImageObject', url: socialImage('analysis', locale, localizedArticle.title, localizedArticle.cover_image) },
             keywords: (localizedArticle.tags || []).join(', '),
             isAccessibleForFree: true,
           }),

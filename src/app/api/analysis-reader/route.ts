@@ -1,3 +1,4 @@
+import { socialImage, X_ACCOUNT } from '@/lib/share-card';
 import { NextRequest, NextResponse } from 'next/server';
 import { stripHtml } from '@/lib/article-english';
 import { displayAuthorName } from '@/lib/authors';
@@ -29,10 +30,15 @@ function readerPage(locale: SiteLocale, path: string, title: string, html: strin
   const t = labels[locale];
   const flash = path.startsWith('/' + locale + '/flash/');
   const section = flash ? (locale === 'zh' ? '快訊' : 'Flash News') : t.analysis;
+  const image = escapeXml(socialImage(flash ? 'flash' : 'analysis', locale, title));
   return new NextResponse(`<!doctype html><html lang="${locale}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeXml(title)} | HashSpring</title><link rel="canonical" href="${escapeXml(SITE_URL + path)}">
 ${pending ? '<meta name="robots" content="noindex, follow">' : ''}
+<meta property="og:site_name" content="HashSpring"><meta property="og:title" content="${escapeXml(title)}">
+<meta property="og:url" content="${escapeXml(SITE_URL + path)}"><meta property="og:image" content="${image}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="${X_ACCOUNT}">
+<meta name="twitter:title" content="${escapeXml(title)}"><meta name="twitter:image" content="${image}">
 <style>body{max-width:43rem;margin:auto;padding:1.5rem;color:#182137;font:18px/1.8 system-ui;overflow-wrap:anywhere}
 a{color:#1355b9}h1{font-size:1.8rem;line-height:1.3}.article-body{white-space:pre-wrap}li{margin-bottom:1rem}</style></head>
 <body><nav><a href="/${locale}">HashSpring</a> / <a href="/${locale}/${flash ? 'flashnews' : 'analysis'}">${section}</a></nav>

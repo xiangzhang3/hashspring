@@ -37,7 +37,7 @@ ${BRAND_DEFINITION.en} It publishes real-time cryptocurrency flash news and long
 
 ## Contact
 - Site: https://www.hashspring.com
-- X: https://twitter.com/hashspring
+- X: https://x.com/HashSpring1
 `;
 
 export async function GET() {

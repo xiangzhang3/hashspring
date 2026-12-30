@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    site: '@hashspring',
+    site: '@HashSpring1',
     title: 'HashSpring — Crypto News & Bitcoin Analysis',
     description: BRAND_DEFINITION.en,
   },
@@ -100,7 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     width: 192,
                     height: 192,
                   },
-                  sameAs: ['https://twitter.com/hashspring'],
+                  sameAs: ['https://x.com/HashSpring1'],
                   description: BRAND_DEFINITION.en,
                 },
                 {

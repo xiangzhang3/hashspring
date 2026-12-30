@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: { params: { locale: string } 
       },
       twitter: {
         card: 'summary_large_image',
-        site: '@hashspring',
+        site: '@HashSpring1',
         title: `${marketTitle} | HashSpring`,
         description,
       },

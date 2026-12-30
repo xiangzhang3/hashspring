@@ -4,7 +4,7 @@ import { LanguageDropdown } from './LanguageDropdown';
 import type { Dictionary } from '@/lib/i18n';
 
 const socialLinks = [
-  { name: 'X', url: 'https://x.com/hashspring' },
+  { name: 'X', url: 'https://x.com/HashSpring1' },
   { name: 'Telegram', url: 'https://t.me/hashspring' },
   { name: 'Discord', url: 'https://discord.gg/hashspring' },
   { name: 'LinkedIn', url: 'https://linkedin.com/company/hashspring' },

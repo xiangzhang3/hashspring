@@ -1,3 +1,4 @@
+import { socialImage, X_ACCOUNT } from '@/lib/share-card';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import type { Metadata } from 'next';
@@ -30,8 +31,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const pageUrl = flashDetailUrl(locale, canonicalSlug);
   const category = article?.category || 'Crypto';
   const source = article?.source || 'HashSpring';
-  // Per-article share image (same generator analysis pages use) instead of the shared brand image.
-  const ogImage = `https://www.hashspring.com/api/og?title=${encodeURIComponent(title)}&type=flash`;
+  const ogImage = socialImage('flash', locale, title);
 
   return {
     title: title + ' | HashSpring',
@@ -59,10 +59,10 @@ export async function generateMetadata({ params }: { params: { locale: string; i
     },
     twitter: {
       card: 'summary_large_image',
-      site: '@hashspring',
+      site: X_ACCOUNT,
       title,
       description,
-      images: [ogImage],
+      images: [{ url: ogImage, alt: title }],
     },
     robots: {
       index: true,
