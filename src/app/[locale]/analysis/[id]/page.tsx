@@ -15,7 +15,7 @@ import {
   prepareArticleBodyHtml,
   resolveCoverImage,
 } from '@/lib/article-media';
-import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
+import { archiveLabels, publicSource, localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
 import { fetchArticleBySlug, readVerifiedArticle, fetchRelatedArticles as fetchRelatedArticleRows, type ArticleRecord } from '@/lib/server/articles';
 import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
@@ -217,6 +217,9 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const isAiTranslated = Boolean((localizedArticle as Article & { isAiTranslated?: boolean }).isAiTranslated && isEn);
   const translatedContent = (localizedArticle as Article & { translatedContent?: string }).translatedContent || '';
   const deck = cleanExcerpt(localizedArticle.excerpt || '');
+  const archiveOnly = Boolean(deck && !localizedArticle.englishPending &&
+    !localizedArticle.content?.trim() && !localizedArticle.content_html?.trim() && !translatedContent);
+  const sourceUrl = archiveOnly ? publicSource(localizedArticle.source_url) : undefined;
   const readTime = getReadTime(localizedArticle);
   const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image, locale);
   const topic = articleTopicLabel(localizedArticle.title, locale);
@@ -326,8 +329,13 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
 
           {deck ? (
             <div className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
-              <b className="mb-1.5 block text-[13px] text-slate-500">{isEn ? 'Summary' : '摘要'}</b>
-              {deck}
+              <b className="mb-1.5 block text-[13px] text-slate-500">{archiveOnly ? archiveLabels[locale][0] : isEn ? 'Summary' : '摘要'}</b>
+              <div>{deck}</div>
+              {sourceUrl && (
+                <a className="mt-2 inline-block text-blue-700 underline" href={sourceUrl} rel="noopener noreferrer">
+                  {archiveLabels[locale][1]}
+                </a>
+              )}
             </div>
           ) : null}
 

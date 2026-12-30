@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { stripHtml } from '@/lib/article-english';
 import { displayAuthorName } from '@/lib/authors';
 import { analysisDetailPath, escapeXml, SITE_URL, SITE_LOCALES, type SiteLocale } from '@/lib/seo';
-import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
+import { archiveLabels, publicSource, localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList, readVerifiedArticle } from '@/lib/server/articles';
 import { fetchFlashBySlug } from '@/lib/server/flash-content';
 import { unavailableResponse } from '@/lib/server/unavailable';
@@ -108,21 +108,28 @@ async function readContent(request: NextRequest) {
     if (result.status === 'missing') return missing();
     if (result.status !== 'ok') return unavailableResponse('analysis');
     const article = await localizeArticleDetail(result.article, locale);
-    const body = (article.content || '').trim() || stripHtml(article.content_html || '').trim();
+    const fullText = (article.content || '').trim() || stripHtml(article.content_html || '').trim();
     const author = displayAuthorName(article.author);
     const pending = !!article.englishPending;
+    // Some older syndicated entries were published as excerpts only. Use the
+    // localized excerpt, never a draft, an untranslated body or a new summary.
+    const summary = !fullText && !pending ? stripHtml(article.excerpt || '').trim() : '';
+    const sourceUrl = summary ? publicSource(article.source_url) : undefined;
+    const [label, sourceLabel] = archiveLabels[locale];
+    const body = summary ? label + '\n\n' + summary : fullText;
     if (!article.title || (!body && !pending)) return unavailableResponse('analysis');
 
     if (query.get('format') === 'json') {
-      return NextResponse.json({ title: article.title, author, body, pending }, {
+      return NextResponse.json({ title: article.title, author, body, pending, sourceUrl }, {
         headers: { ...headers, 'X-Robots-Tag': 'noindex' },
       });
     }
     const text = pending
       ? `<a href="${escapeXml(analysisDetailPath('zh', article.slug))}">${labels[locale].original}</a>`
       : `<div class="article-body">${escapeXml(body)}</div>`;
+    const source = sourceUrl ? `<p><a rel="noopener noreferrer" href="${escapeXml(sourceUrl)}">${sourceLabel}</a></p>` : '';
     return readerPage(locale, analysisDetailPath(locale, article.slug), article.title,
-      `<article><p>${escapeXml(author)}</p>${text}</article>`, pending);
+      `<article><p>${escapeXml(author)}</p>${text}${source}</article>`, pending);
   } catch {
     console.error('[analysis-reader] Failed to load published analysis', locale);
     return unavailableResponse('analysis');
