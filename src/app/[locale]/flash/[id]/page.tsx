@@ -2,6 +2,7 @@ import { getDictionary } from '@/lib/i18n';
 import type { Locale } from '@/lib/i18n';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
 import { cache } from 'react';
 import FlashDetailClient from './FlashDetailClient';
 import { fetchFlashBySlug } from '@/lib/server/flash-content';
@@ -130,6 +131,13 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
   const locale = params.locale as Locale;
   const [dict, lookup] = await Promise.all([getDictionary(locale), getFlashLookup(params.id, locale)]);
 
+  if (headers().get('x-hs-flash-probe') === 'unavailable' || lookup.status === 'unavailable') {
+    console.warn('[flash-read-result]', JSON.stringify({
+      locale, slug: params.id.replace(/[^a-zA-Z0-9_-]/g, '').slice(-100),
+      status: lookup.status, source: lookup.status === 'ok' ? lookup.source : undefined,
+      bodyLength: lookup.status === 'ok' ? (lookup.item.body || lookup.item.description || '').length : 0,
+    }));
+  }
   if (lookup.status === 'missing') {
     notFound();
   }

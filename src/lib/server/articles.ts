@@ -1,4 +1,4 @@
-import { ARTICLE_MAP_FIELDS, mapArticleEditions, type ArticleMapRow, type MappedArticle } from '@/lib/server/article-sitemap';
+import { rankRelated } from '@/lib/related-analysis';
 import { articleEditions } from '@/lib/article-editions';
 import type { Locale } from '@/lib/i18n';
 import { withPublicArticleDisplay } from '@/lib/authors';
@@ -92,31 +92,42 @@ export async function fetchAnalysisList(limit = 30, offset = 0, order: 'editoria
   return { articles, unavailable: false };
 }
 
-export async function fetchRelatedArticles(currentId: number, locale: Locale, limit = 5): Promise<ArticleRecord[]> {
+export async function fetchRelatedArticles(current: ArticleRecord, locale: Locale, limit = 4): Promise<ArticleRecord[]> {
+  // Share a small list across articles. Read bodies only for a short ranked shortlist.
+  const options = { revalidate: 300, timeoutMs: 750, retries: 0 };
+  const candidates = await supabaseSelect<ArticleRecord[]>(
+    'articles?select=id,slug,title,title_en,tags,published_at&category=eq.analysis&is_published=eq.true&order=published_at.desc,id.desc&limit=60',
+    options,
+  );
+  if (!candidates.ok || !Array.isArray(candidates.data)) return [];
+  const ranked = rankRelated(current, candidates.data).slice(0, limit + 2);
+  if (!ranked.length) return [];
+  const ids = ranked.map(r => r.id).join(',');
   const result = await supabaseSelect<ArticleRecord[]>(
-    `articles?select=${DETAIL_SELECT}&id=neq.${currentId}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
-    { revalidate: 300, timeoutMs: 1500, retries: 0 },
+    `articles?select=${DETAIL_SELECT}&id=in.(${ids})&category=eq.analysis&is_published=eq.true&limit=${ranked.length}`,
+    options,
   );
   if (!result.ok || !Array.isArray(result.data)) return [];
-  return result.data
-    .filter(row => row.id !== currentId && articleEditions(row).includes(locale))
-    .map(publicArticle);
+  const byId = new Map(result.data.map(row => [row.id, row]));
+  return ranked.flatMap(candidate => {
+    const row = byId.get(candidate.id);
+    if (!row || row.slug !== candidate.slug || !articleEditions(row).includes(locale)) return [];
+    return [publicArticle(row)];
+  }).slice(0, limit);
 }
 
 const ARTICLE_SITEMAP_TTL_MS = 60 * 60 * 1000;
-let lastGoodArticleSitemap: { expires: number; rows: MappedArticle[] } | null = null;
+let lastGoodArticleSitemap: { expires: number; rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }> } | null = null;
 
 export async function fetchArticleSitemapRows(
   limit = 2000,
-): Promise<{ rows: MappedArticle[]; unavailable: boolean }> {
-  const result = await supabaseSelect<ArticleMapRow[]>(
-    `articles?select=${ARTICLE_MAP_FIELDS}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
+): Promise<{ rows: Array<{ slug: string; published_at: string; editorial_updated_at?: string }>; unavailable: boolean }> {
+  const result = await supabaseSelect<Array<{ slug: string; published_at: string; editorial_updated_at?: string }>>(
+    `articles?select=slug,published_at,editorial_updated_at&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
     { revalidate: 600 },
   );
-  const rows = result.ok && Array.isArray(result.data)
-    ? await mapArticleEditions(result.data.filter(row => row.slug))
-    : null;
-  if (rows && (!rows.length || rows.some(row => row.editions.length))) {
+  if (result.ok && Array.isArray(result.data)) {
+    const rows = result.data.filter((row) => row.slug);
     lastGoodArticleSitemap = { expires: Date.now() + ARTICLE_SITEMAP_TTL_MS, rows };
     return { rows, unavailable: false };
   }

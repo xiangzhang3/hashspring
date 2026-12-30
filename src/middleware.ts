@@ -154,7 +154,11 @@ export async function middleware(request: NextRequest) {
       if (status === 'missing') {
         return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
       }
-      return NextResponse.next();
+      // Only affects diagnostic output, never grants access to an item.
+      const forwarded = new Headers(request.headers);
+      forwarded.delete('x-hs-flash-probe');
+      if (status === 'unavailable') forwarded.set('x-hs-flash-probe', 'unavailable');
+      return NextResponse.next({ request: { headers: forwarded } });
     }
     const exists = await analysisExists(id);
     if (exists === 'no') {

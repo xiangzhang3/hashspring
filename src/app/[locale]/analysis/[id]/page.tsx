@@ -1,4 +1,5 @@
 import { OptionalPanel } from '@/components/OptionalPanel';
+import { balanceArchiveFragment } from '@/lib/server/archive-fragment';
 import { cache, Suspense } from 'react';
 import Link from 'next/link';
 import { headers } from 'next/headers';
@@ -136,7 +137,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   const rawDesc = cleanExcerpt(localizedArticle.excerpt || '') || localizedArticle.title;
   const seoDesc = rawDesc.length > 155 ? rawDesc.slice(0, 155) + '…' : rawDesc;
   const { contentLocale, editions } = localizedArticle;
-  const canonicalUrl = analysisDetailUrl(contentLocale || locale, article.slug);
+  const canonicalUrl = analysisDetailUrl(locale, article.slug);
   const ogImage = absoluteCoverUrl(
     resolveCoverImage(article.slug, article.cover_image, locale),
     `https://www.hashspring.com/api/og?title=${encodeURIComponent(localizedArticle.title)}&type=analysis`,
@@ -170,9 +171,8 @@ export async function generateMetadata({ params }: { params: { locale: string; i
       images: [ogImage],
     },
     robots: {
-      // A readable English fallback consolidates with its original via canonical.
-      // Reserve noindex for placeholders; do not combine it with a cross-language canonical.
-      index: !!contentLocale || (locale === 'zh' && !!localizedArticle.excerpt?.trim()),
+      // Preserve the requested URL while translations are reviewed. Never index a pending shell.
+      index: !localizedArticle.englishPending,
       follow: true,
       'max-snippet': -1,
       'max-image-preview': 'large' as const,
@@ -205,9 +205,9 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const article = lookup.article;
 
   const localizedArticle = await localizedDetail(article, locale);
-  incrementViews(localizedArticle.id);
+  if (headers().get('user-agent') !== 'HashSpring-ReaderCheck/1.0') incrementViews(localizedArticle.id);
 
-  const related = fetchRelatedArticleRows(localizedArticle.id, locale, 4)
+  const related = fetchRelatedArticleRows(article, locale, 4)
     .then(rows => localizeArticleList(rows, locale)).catch(() => []);
   const { contentLocale, editions, englishPending, isAiTranslated, translatedContent } = localizedArticle;
   const originalInEnglish = contentLocale === 'en' && locale !== 'en';
@@ -219,7 +219,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
   const readTime = getReadTime(localizedArticle);
   const coverImage = resolveCoverImage(localizedArticle.slug, localizedArticle.cover_image, locale);
   const topic = articleTopicLabel(localizedArticle.title, locale);
-  const pageUrl = analysisDetailUrl(contentLocale || locale, localizedArticle.slug);
+  const pageUrl = analysisDetailUrl(locale, localizedArticle.slug);
   const pendingText = locale === 'fil'
     ? 'Inihahanda pa ang salin sa Filipino.'
     : 'The English version of this analysis is being prepared. Please check back shortly.';
@@ -287,7 +287,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
       </div>
 
       <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-5 py-6 lg:grid-cols-[1fr_340px] lg:gap-10">
-        <article>
+        <article data-hs-story={localizedArticle.slug} data-hs-pending={localizedArticle.englishPending || undefined}>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <span className="rounded bg-red-500 px-3 py-1 text-[11px] font-extrabold text-white">
               {isEn ? 'ANALYSIS' : '分析'}
@@ -334,7 +334,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           </div>
 
           {deck ? (
-            <div className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
+            <div data-hs-summary={archiveOnly || undefined} className="mb-4 rounded-xl border border-gray-200 bg-slate-100 px-4 py-4 text-[15px] leading-7 text-slate-700">
               <b className="mb-1.5 block text-[13px] text-slate-500">{archiveOnly ? archiveLabels[locale][0] : isEn ? 'Summary' : '摘要'}</b>
               <div lang={contentLocale}>{deck}</div>
               {sourceUrl && (
@@ -373,7 +373,7 @@ export default async function AnalysisDetailPage({ params }: { params: { locale:
           <div
             lang={contentLocale}
             className="article-body max-w-[760px] text-[16px] leading-[1.85] text-slate-800"
-            dangerouslySetInnerHTML={{ __html: bodyHtml }}
+            dangerouslySetInnerHTML={{ __html: balanceArchiveFragment(bodyHtml) }}
           />
 
           {Array.isArray(localizedArticle.tags) && localizedArticle.tags.length > 0 && (

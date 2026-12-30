@@ -25,13 +25,13 @@ function missing() {
   return new NextResponse('Not Found', { status: 404, headers: { ...headers, 'X-Robots-Tag': 'noindex' } });
 }
 
-function readerPage(locale: SiteLocale, path: string, title: string, html: string, pending = false, canonicalPath = path) {
+function readerPage(locale: SiteLocale, path: string, title: string, html: string, pending = false) {
   const t = labels[locale];
   const flash = path.startsWith('/' + locale + '/flash/');
   const section = flash ? (locale === 'zh' ? '快訊' : 'Flash News') : t.analysis;
   return new NextResponse(`<!doctype html><html lang="${locale}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeXml(title)} | HashSpring</title><link rel="canonical" href="${escapeXml(SITE_URL + canonicalPath)}">
+<title>${escapeXml(title)} | HashSpring</title><link rel="canonical" href="${escapeXml(SITE_URL + path)}">
 ${pending ? '<meta name="robots" content="noindex, follow">' : ''}
 <style>body{max-width:43rem;margin:auto;padding:1.5rem;color:#182137;font:18px/1.8 system-ui;overflow-wrap:anywhere}
 a{color:#1355b9}h1{font-size:1.8rem;line-height:1.3}.article-body{white-space:pre-wrap}li{margin-bottom:1rem}</style></head>
@@ -128,9 +128,8 @@ async function readContent(request: NextRequest) {
       ? `<a href="${escapeXml(analysisDetailPath('zh', article.slug))}">${labels[locale].original}</a>`
       : `<div class="article-body">${escapeXml(body)}</div>`;
     const source = sourceUrl ? `<p><a rel="noopener noreferrer" href="${escapeXml(sourceUrl)}">${sourceLabel}</a></p>` : '';
-    const canonicalPath = analysisDetailPath(article.contentLocale || locale, article.slug);
     return readerPage(locale, analysisDetailPath(locale, article.slug), article.title,
-      `<article lang="${article.contentLocale || locale}"><p>${escapeXml(author)}</p>${text}${source}</article>`, pending, canonicalPath);
+      `<article lang="${article.contentLocale || locale}"><p>${escapeXml(author)}</p>${text}${source}</article>`, pending);
   } catch {
     console.error('[analysis-reader] Failed to load published analysis', locale);
     return unavailableResponse('analysis');

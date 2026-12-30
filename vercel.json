@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/check-publications",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/fetch-news",
       "schedule": "*/5 * * * *"
     },
@@ -14,6 +18,9 @@
     }
   ],
   "functions": {
+    "src/app/api/cron/check-publications/route.ts": {
+      "regions": ["syd1"]
+    },
     "src/app/*/analysis/page.tsx": {
       "regions": [
         "syd1"

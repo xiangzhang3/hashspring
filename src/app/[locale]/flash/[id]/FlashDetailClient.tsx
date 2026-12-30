@@ -130,7 +130,7 @@ export default function FlashDetailClient({ locale, articleId, dict, initialArti
       <div className="max-w-[1200px] mx-auto px-5 py-6 grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6 lg:gap-10">
 
         {/* ═══ LEFT: Article Content ═══ */}
-        <article>
+        <article data-hs-story={article.id}>
           {/* Level Badge + Category + Time */}
           <div className="flex items-center gap-3 mb-4 flex-wrap">
             <span className={`text-white text-[11px] font-extrabold px-3 py-1 rounded ${

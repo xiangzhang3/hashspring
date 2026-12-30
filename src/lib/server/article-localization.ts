@@ -1,4 +1,4 @@
-import { articleEditions, chineseBody, readableBody } from '@/lib/article-editions';
+import { articleEditions, chineseBody, filipinoBody, readableBody } from '@/lib/article-editions';
 import {
   ENGLISH_PENDING_TITLE,
   englishExcerptFromBody,
@@ -76,14 +76,14 @@ export async function localizeArticleDetail<T extends LocalizableArticle>(
     return withPublicArticleDisplay({ ...article, editions, contentLocale });
   }
   if (contentLocale === 'fil') {
-    const content = readableBody(article.content_fil, article.content_html_fil);
+    const { content, html } = filipinoBody(article);
     return withPublicArticleDisplay({
       ...tagged, editions, contentLocale,
       title: article.title_fil!.trim(),
       excerpt: usablePublicText(article.excerpt_fil, 'fil') || englishExcerptFromBody(content),
       content,
       // Never let an English HTML fallback override valid plain-text Filipino copy.
-      content_html: stripHtml(article.content_html_fil || '') ? article.content_html_fil : '',
+      content_html: html,
     });
   }
   if (contentLocale === 'en') {

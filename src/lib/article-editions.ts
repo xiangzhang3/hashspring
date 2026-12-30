@@ -18,18 +18,32 @@ export function chineseBody(text: string) {
   return han > 0 && han * 10 >= (text.match(/[a-z]/gi)?.length || 0);
 }
 
+// Prefer a real plain-text translation over copied English HTML. Compare both
+// stored representations since captions and formatting can differ.
+export function filipinoBody(row: EditionFields) {
+  const normalize = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  const other = [row.content, row.content_en, stripHtml(row.content_html || ''), stripHtml(row.content_html_en || '')]
+    .map(value => normalize(value || '')).filter(Boolean);
+  const html = row.content_html_fil || '';
+  const fromHtml = stripHtml(html);
+  for (const value of [fromHtml, (row.content_fil || '').trim()]) {
+    if (!value || chineseBody(value) || other.includes(normalize(value))) continue;
+    return { content: value, html: value === fromHtml ? html : '' };
+  }
+  return { content: '', html: '' };
+}
+
 // Historical imports can have locale=zh even when the entire source is English.
 // A translated headline or excerpt alone does not make a translated article.
 export function articleEditions(row: EditionFields): Locale[] {
   const source = readableBody(row.content, row.content_html);
   const en = readableBody(row.content_en, row.content_html_en);
-  const fil = readableBody(row.content_fil, row.content_html_fil);
+  const fil = filipinoBody(row);
   const editions: Locale[] = [];
   if ((usablePublicText(row.title, 'en') && source && !chineseBody(source)) ||
       (usablePublicText(row.title_en, 'en') && en && !chineseBody(en))) editions.push('en');
   if (hasChinese(row.title) && chineseBody(source)) editions.push('zh');
-  if (usablePublicText(row.title_fil, 'fil') && fil && !chineseBody(fil) &&
-      ![source, en].some(text => text.replace(/\s+/g, ' ') === fil.replace(/\s+/g, ' '))) editions.push('fil');
+  if (usablePublicText(row.title_fil, 'fil') && fil.content) editions.push('fil');
   return editions;
 }
 

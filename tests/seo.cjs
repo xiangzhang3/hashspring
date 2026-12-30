@@ -19,15 +19,11 @@ const flashRows = [
 
 const articleRows = [
   {
-    id: 1, title: '舊分析', title_en: 'Older analysis', title_fil: 'Lumang artikulo',
-    content: '中文分析', content_html_en: '<p>Older analysis body</p>',
     slug: 'older-analysis-story',
     published_at: '2026-01-02T00:00:00.000Z',
     editorial_updated_at: '2026-01-03T00:00:00.000Z',
   },
   {
-    id: 2, title: 'An imported article', content: 'Original English text',
-    title_fil: 'Isang artikulo', content_fil: 'Ito ang salin sa Filipino.',
     slug: 'newer-analysis-story',
     published_at: '2026-12-23T00:00:00.000Z',
     editorial_updated_at: '2026-12-23T12:00:00.000Z',
@@ -67,13 +63,6 @@ const db = http.createServer((req, res) => {
 
   if (url.pathname.includes('/articles')) {
     const order = url.searchParams.get('order') || '';
-    if (url.searchParams.get('select') === 'id') {
-      const group = url.searchParams.get('id').slice(4, -1).split(',').map(Number);
-      const suffix = url.searchParams.get('or').match(/^\(content(_en|_fil)?\.match/)[1] || '';
-      sendJson(res, articleRows.filter(row => group.includes(row.id) &&
-        (row['content' + suffix] || row['content_html' + suffix])).map(({ id }) => ({ id })));
-      return;
-    }
     sendJson(res, order.includes('published_at.desc') ? [articleRows[1]] : articleRows);
     return;
   }
@@ -164,13 +153,10 @@ db.listen(34762, '127.0.0.1', async () => {
     assert(mainLocs.has('https://www.hashspring.com/en/analysis/newer-analysis-story'));
     assert(!mainLocs.has('https://www.hashspring.com/zh/analysis/older-analysis-story'));
 
-    assert(mainLocs.has('https://www.hashspring.com/fil/analysis/newer-analysis-story'));
-    assert(!mainLocs.has('https://www.hashspring.com/zh/analysis/newer-analysis-story'));
-    const numbered = await request('/sitemap/1.xml');
-    assert.equal(numbered.status, 200);
-    const numberedXml = await numbered.text();
-    assert(numberedXml.includes('/fil/analysis/newer-analysis-story'));
-    assert(!numberedXml.includes('/zh/analysis/newer-analysis-story'));
+    // Translation review must not drop existing URLs or require extra body queries.
+    for (const lang of ['en','zh','fil']) {
+      assert(mainLocs.has('https://www.hashspring.com/' + lang + '/analysis/newer-analysis-story'));
+    }
     const archiveIndex = await request('/sitemap-archive/index.xml');
     assert.equal(archiveIndex.status, 200);
     const archiveIndexXml = await archiveIndex.text();
@@ -185,8 +171,9 @@ db.listen(34762, '127.0.0.1', async () => {
       assert(!mainLocs.has(loc), 'archive repeats ' + loc);
     }
     assert(archiveLocs.includes('https://www.hashspring.com/en/analysis/older-analysis-story'));
-    assert(archiveLocs.includes('https://www.hashspring.com/zh/analysis/older-analysis-story'));
-    assert(!archiveLocs.includes('https://www.hashspring.com/fil/analysis/older-analysis-story'));
+    for (const lang of ['en','zh','fil']) {
+      assert(archiveLocs.includes('https://www.hashspring.com/' + lang + '/analysis/older-analysis-story'));
+    }
     assert(archiveLocs.some((loc) => loc.includes('/flash/') && loc.includes('aaaa1111')));
     assert(!archiveLocs.includes('https://www.hashspring.com/en/analysis/newer-analysis-story'));
 

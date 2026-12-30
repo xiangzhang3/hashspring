@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
+require('tsx/cjs');
+const { inspectDocument } = require('../src/lib/server/publication-check');
 
 const chinese = {
   id: 91,
@@ -224,12 +226,13 @@ db.listen(0, '127.0.0.1', async () => {
     const fallback = await detail('fil', partial);
     assert.match(fallback, /Wala pang salin sa Filipino/);
     const reader = await (await fetch(host + '/api/analysis-reader?locale=fil&id=' + partial.slug)).text();
-    assert.match(reader, /rel="canonical" href="https:\/\/www.hashspring.com\/en\/analysis\/title-only"/);
+    assert.match(reader, /rel="canonical" href="https:\/\/www.hashspring.com\/fil\/analysis\/title-only"/);
     assert.match(fallback, /<h1 lang="en"/);
-    assert.match(fallback, /rel="canonical" href="https:\/\/www.hashspring.com\/en\/analysis\/title-only"/);
+    assert.match(fallback, /rel="canonical" href="https:\/\/www.hashspring.com\/fil\/analysis\/title-only"/);
     assert.doesNotMatch(fallback, /"@type":"NewsArticle"|Pamagat lamang|noindex/);
     assert.doesNotMatch(await detail('en', partial), /hrefLang="fil"/i);
     const imported = await detail('zh', englishSource);
+    assert.ok(imported.includes('rel="canonical" href="https://www.hashspring.com/zh/analysis/' + englishSource.slug + '"'));
     assert.match(imported, /中文譯本尚未完成/);
     assert.match(imported, /Bitcoin traders clung/);
     assert.doesNotMatch(imported, /"@type":"NewsArticle"|noindex/);
@@ -265,6 +268,7 @@ db.listen(0, '127.0.0.1', async () => {
     for (const [locale, label] of [['en','Archived summary'],['zh','存檔摘要'],['fil','Buod mula sa archive']]) {
       const url = host + '/api/analysis-reader?locale=' + locale + '&id=archive-summary';
       const normal = await (await fetch(host + '/' + locale + '/analysis/archive-summary')).text();
+      assert.equal(inspectDocument(normal, '/' + locale + '/analysis/archive-summary', false).outcome, 'summary');
       assert.ok(normal.includes(label) && normal.includes('href="https://example.org/news?a=1&amp;b=2"'));
       const archived = await fetch(url);
       assert.equal(archived.status, 200);

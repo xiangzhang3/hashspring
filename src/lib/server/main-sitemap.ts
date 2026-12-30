@@ -98,7 +98,7 @@ export async function buildMainSitemapPages(): Promise<{
   }
   for (const row of articles.rows) {
     const lastmod = isoDate(row.editorial_updated_at || row.published_at);
-    for (const locale of row.editions) {
+    for (const locale of SITE_LOCALES) {
       pages.push({
         url: analysisDetailUrl(locale, row.slug),
         lastmod,
