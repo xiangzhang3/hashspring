@@ -13,6 +13,7 @@ const i18n = {
     full: 'Open full page',
     reader: 'Open text version',
     original: 'Read the original in Chinese',
+    source: 'Read the original article',
   },
   zh: {
     title: '出了一些问题',
@@ -23,6 +24,7 @@ const i18n = {
     full: '開啟完整頁面',
     reader: '開啟純文字版',
     original: '閱讀中文原文',
+    source: '閱讀原文',
   },
   fil: {
     title: 'May nangyaring mali',
@@ -33,10 +35,11 @@ const i18n = {
     full: 'Buksan ang buong pahina',
     reader: 'Buksan ang bersyong teksto',
     original: 'Basahin ang orihinal sa Chinese',
+    source: 'Basahin ang orihinal na artikulo',
   },
 };
 
-type Reading = { title: string; author: string; body: string; pending: boolean };
+type Reading = { title: string; author: string; body: string; pending: boolean; sourceUrl?: string };
 
 // Send a bounded category on the existing recovery request. Error messages,
 // DOM content, referrers and stack traces must not be included.
@@ -108,6 +111,9 @@ export default function Error({
         <p className="my-4">{article.author}</p>
         {article.pending ? <a href={`/zh/analysis/${id}`}>{t.original}</a> : (
           <div className="article-body whitespace-pre-wrap text-lg leading-8">{article.body}</div>
+        )}
+        {article.sourceUrl && (
+          <p className="mt-4"><a className="text-blue-600 underline" href={article.sourceUrl} rel="noopener noreferrer">{t.source}</a></p>
         )}
         <button className="mt-8 text-blue-600 underline" onClick={() => window.location.reload()}>{t.full}</button>
       </article>

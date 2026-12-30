@@ -70,6 +70,8 @@ function matchArticle(url) {
   if (slugEq && slugEq.startsWith('eq.')) {
     const slug = decodeURIComponent(slugEq.slice(3));
     if (withdrawn && slug === stored.slug) return [];
+    if (slug.startsWith('archive-summary')) return [{ ...englishSource, slug, content: '', content_html: '',
+      source_url: slug.endsWith('bad') ? 'javascript:alert(1)' : 'https://example.org/news?a=1&b=2' }];
     if (slug === 'weird-tags') return [{ ...stored, slug, tags: 'not an array',
       content_en: 'English article text with <script>alert(1)</script> and & symbols here.',
       content_html_en: '' }];
@@ -211,6 +213,20 @@ db.listen(0, '127.0.0.1', async () => {
     const safeText = await escaped.text();
     assert.doesNotMatch(safeText, /<script>/);
     assert.match(safeText, /&amp; symbols/);
+    for (const [locale, label] of [['en','Archived summary'],['zh','存檔摘要'],['fil','Buod mula sa archive']]) {
+      const url = host + '/api/analysis-reader?locale=' + locale + '&id=archive-summary';
+      const normal = await (await fetch(host + '/' + locale + '/analysis/archive-summary')).text();
+      assert.ok(normal.includes(label) && normal.includes('href="https://example.org/news?a=1&amp;b=2"'));
+      const archived = await fetch(url);
+      assert.equal(archived.status, 200);
+      const html = await archived.text();
+      assert.ok(html.includes(label) && html.includes(englishSource.excerpt));
+      assert.ok(html.includes('href="https://example.org/news?a=1&amp;b=2"'));
+      const data = await (await fetch(url + '&format=json')).json();
+      assert.equal(data.body, label + '\n\n' + englishSource.excerpt);
+      assert.equal(data.sourceUrl, 'https://example.org/news?a=1&b=2');
+      assert.doesNotMatch(await (await fetch(url + '-bad')).text(), /javascript:/);
+    }
     withdrawn = true;
     assert.equal((await fetch(host + '/en/analysis/' + stored.slug)).status, 404, 'confirmed withdrawal wins');
     assert.equal((await fetch(host + '/api/analysis-reader?format=json&locale=en&id=' + stored.slug)).status, 404);

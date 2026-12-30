@@ -138,3 +138,19 @@ export async function localizeArticleDetail<T extends LocalizableArticle>(
   if (locale === 'fil') return localizeFilipinoDetail(article);
   return withPublicArticleDisplay(article);
 }
+
+export const archiveLabels = {
+  en: ['Archived summary', 'Read the original article'],
+  zh: ['存檔摘要', '閱讀原文'],
+  fil: ['Buod mula sa archive', 'Basahin ang orihinal na artikulo'],
+};
+
+export function publicSource(value: string) {
+  try {
+    const url = new URL(value);
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
+      return url.href;
+    }
+  } catch { /* A malformed source must not prevent reading the summary. */ }
+  return undefined;
+}
