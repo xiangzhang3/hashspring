@@ -4,6 +4,7 @@ import { displayAuthorName } from '@/lib/authors';
 import { analysisDetailPath, escapeXml, SITE_URL, SITE_LOCALES, type SiteLocale } from '@/lib/seo';
 import { localizeArticleDetail, localizeArticleList } from '@/lib/server/article-localization';
 import { fetchAnalysisList, readVerifiedArticle } from '@/lib/server/articles';
+import { fetchFlashBySlug } from '@/lib/server/flash-content';
 import { unavailableResponse } from '@/lib/server/unavailable';
 
 // Reuse the page's published-only fetches (including their Next data cache).
@@ -24,13 +25,15 @@ function missing() {
 
 function readerPage(locale: SiteLocale, path: string, title: string, html: string, pending = false) {
   const t = labels[locale];
+  const flash = path.startsWith('/' + locale + '/flash/');
+  const section = flash ? (locale === 'zh' ? '快訊' : 'Flash News') : t.analysis;
   return new NextResponse(`<!doctype html><html lang="${locale}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeXml(title)} | HashSpring</title><link rel="canonical" href="${escapeXml(SITE_URL + path)}">
 ${pending ? '<meta name="robots" content="noindex, follow">' : ''}
 <style>body{max-width:43rem;margin:auto;padding:1.5rem;color:#182137;font:18px/1.8 system-ui;overflow-wrap:anywhere}
 a{color:#1355b9}h1{font-size:1.8rem;line-height:1.3}.article-body{white-space:pre-wrap}li{margin-bottom:1rem}</style></head>
-<body><nav><a href="/${locale}">HashSpring</a> / <a href="/${locale}/analysis">${t.analysis}</a></nav>
+<body><nav><a href="/${locale}">HashSpring</a> / <a href="/${locale}/${flash ? 'flashnews' : 'analysis'}">${section}</a></nav>
 <main><h1>${escapeXml(title)}</h1>${html}</main><p><a href="${escapeXml(path)}">${t.full}</a></p></body></html>`, {
     headers: {
       ...headers,
@@ -47,6 +50,24 @@ export async function GET(request: NextRequest) {
   if (!SITE_LOCALES.includes(locale)) return missing();
   const id = query.get('id');
   try {
+    if (query.get('kind') === 'flash') {
+      if (!id || !/^[a-zA-Z0-9_-]{1,200}$/.test(id)) return missing();
+      const result = await fetchFlashBySlug(id, locale);
+      if (result.status === 'missing') return missing();
+      if (result.status !== 'ok') return unavailableResponse('flash');
+      const item = result.item;
+      const body = [item.body || item.description, item.analysis, item.comment]
+        .filter(part => typeof part === 'string' && part.trim()).join('\n\n');
+      if (!body || !item.title) return unavailableResponse('flash');
+      const author = item.source || 'HashSpring';
+      if (query.get('format') === 'json') {
+        return NextResponse.json({ title: item.title, author, body, pending: false }, {
+          headers: { ...headers, 'X-Robots-Tag': 'noindex' },
+        });
+      }
+      return readerPage(locale, '/' + locale + '/flash/' + encodeURIComponent(item.id), item.title,
+        `<article><p>${escapeXml(author)}</p><div class="article-body">${escapeXml(body)}</div></article>`);
+    }
     if (id === null) {
       const page = Math.max(1, parseInt(query.get('page') || '1', 10) || 1);
       if (!Number.isSafeInteger(page)) return missing();

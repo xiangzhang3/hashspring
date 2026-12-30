@@ -241,11 +241,12 @@ export async function fetchFlashList(locale: string, limit = 30, revalidate = 0)
 }
 
 export async function fetchFlashBySlug(slug: string, locale: string): Promise<FlashLookup> {
-  const decoded = decodeURIComponent(slug);
+  let decoded: string;
+  try { decoded = decodeURIComponent(slug); } catch { return { status: 'missing' }; }
   const restored = recoveredFlash(decoded,locale);
   if(restored) return {status:'ok',item:restored,source:'fallback'};
   const match = await lookupArchive<FlashRow>(decoded,FLASH_SELECT,async query=>{
-    const result = await supabaseSelect<FlashRow[]>(query,{revalidate:60});
+    const result = await supabaseSelect<FlashRow[]>(query,{revalidate:60,timeoutMs:3000});
     return result.ok ? result.data : undefined;
   });
   const sawUnavailable = match === undefined;

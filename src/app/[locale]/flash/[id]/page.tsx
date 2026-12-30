@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import FlashDetailClient from './FlashDetailClient';
 import { fetchFlashBySlug } from '@/lib/server/flash-content';
+import { unstable_noStore as noStore } from 'next/cache';
 import { flashDetailUrl } from '@/lib/seo';
 
 export const revalidate = 60;
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: { params: { locale: string; i
   if (lookup.status === 'missing') notFound();
 
   const article = lookup.status === 'ok' ? lookup.item : null;
-  const slugTitle = decodeURIComponent(params.id).replace(/-[a-z0-9]{4,10}$/, '').replace(/-/g, ' ');
+  const slugTitle = params.id.replace(/-[a-z0-9]{4,10}$/, '').replace(/-/g, ' ');
   const title = article?.title || slugTitle || 'Flash News';
   const rawDesc = article?.description || article?.body || '';
   const cleanDesc = rawDesc.replace(/\{[\s]*"@context"[\s\S]*?\}(?:\s*\})*\s*/g, '').replace(/<[^>]+>/g, '').trim().slice(0, 160);
@@ -132,6 +133,7 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
   }
 
   if (lookup.status === 'unavailable') {
+    noStore();
     return (
       <div className="max-w-[800px] mx-auto px-5 py-16">
         <h1 className="text-2xl font-bold mb-4">
@@ -162,6 +164,7 @@ export default async function FlashDetailPage({ params }: { params: { locale: st
       />
       <BreadcrumbJsonLd locale={locale} title={article.title} />
       <FlashDetailClient
+        key={locale + article.id}
         locale={locale}
         articleId={params.id}
         dict={dict}
