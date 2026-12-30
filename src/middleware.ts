@@ -141,6 +141,13 @@ export async function middleware(request: NextRequest) {
     // Flash lookup resolves archived aliases and source summaries before a 404.
     // Rewrite missing IDs here so loading.tsx cannot stream a 200 soft 404.
     if (kind === 'flash') {
+      // A trailing sentence mark copied with a story URL is not part of a slug.
+      const clean = id.replace(/(?:\.|%2e|%e3%80%82|。)+$/i, '');
+      if (id !== clean && /^[a-z0-9_-]+-[a-z0-9]{4,10}$/i.test(clean)) {
+        const canonical = request.nextUrl.clone();
+        canonical.pathname = '/' + locale + '/flash/' + clean;
+        return NextResponse.redirect(canonical, 308);
+      }
       const lookup = await fetchFlashBySlug(id, locale);
       if (lookup.status === 'missing') {
         return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));

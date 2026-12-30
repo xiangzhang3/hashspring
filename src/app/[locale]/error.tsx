@@ -52,8 +52,11 @@ export default function Error({
   const path = usePathname();
   const search = useSearchParams();
   const isAnalysisList = /^\/(?:en|zh|fil)\/analysis\/?$/.test(path);
-  const id = path?.match(/^\/(?:en|zh|fil)\/analysis\/([^/]+)\/?$/)?.[1];
+  const detail = path?.match(/^\/(?:en|zh|fil)\/(analysis|flash)\/([^/]+)\/?$/);
+  const id = detail?.[2];
+  const isFlash = detail?.[1] === 'flash';
   const reader = new URLSearchParams({ locale });
+  if (isFlash) reader.set('kind', 'flash');
   if (id) reader.set('id', id);
   if (isAnalysisList) reader.set('page', search.get('page') || '1');
   const [result, setResult] = useState<{ path: string; article: Reading | null }>();
@@ -65,6 +68,7 @@ export default function Error({
     let active = true;
     const timeout = setTimeout(() => controller.abort(), 8000);
     const query = new URLSearchParams({ locale, id, format: 'json' });
+    if (isFlash) query.set('kind', 'flash');
     // A single independent read. Do not reload the broken route in a loop.
     fetch('/api/analysis-reader?' + query, { cache: 'no-store', signal: controller.signal })
       .then(res => res.ok ? res.json() : null)
@@ -78,7 +82,7 @@ export default function Error({
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [error, path, locale, id]);
+  }, [error, path, locale, id, isFlash]);
 
   if (id && result?.path !== path) {
     return <p role="status" className="mx-auto max-w-3xl px-5 py-10">{t.loading}</p>;
