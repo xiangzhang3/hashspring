@@ -3,6 +3,7 @@ import { supabaseSelect } from '@/lib/server/supabase';
 
 export interface ArticleRecord {
   id: number;
+  is_pinned?: boolean;
   slug: string;
   title: string;
   excerpt: string;
@@ -41,48 +42,60 @@ const DETAIL_SELECT =
 const LIST_SELECT =
   'id,slug,title,excerpt,title_en,title_fil,excerpt_en,excerpt_fil,cover_image,category,author,tags,published_at,read_time,views,char_count,locale,source';
 
+function publicArticle(row: ArticleRecord) {
+  const tags = Array.isArray(row.tags) ? row.tags.filter(tag => typeof tag === 'string') : [];
+  return withPublicArticleDisplay({ ...row, tags });
+}
+
 export async function fetchArticleBySlug(rawSlug: string): Promise<ArticleLookup> {
-  const slug = decodeURIComponent(rawSlug);
+  let slug: string;
+  try { slug = decodeURIComponent(rawSlug); } catch { return { status: 'missing' }; }
   const query =
     `articles?select=${DETAIL_SELECT}` +
     `&slug=eq.${encodeURIComponent(slug)}` +
     `&category=eq.analysis&is_published=eq.true&limit=1`;
-  const result = await supabaseSelect<ArticleRecord[]>(query, { revalidate: 300 });
-  if (!result.ok) return { status: 'unavailable' };
-  const article = Array.isArray(result.data) ? result.data[0] : null;
-  if (article) return { status: 'ok', article: withPublicArticleDisplay(article) };
+  const result = await supabaseSelect<ArticleRecord[]>(query, { revalidate: 300, timeoutMs: 3000 });
+  if (!result.ok || !Array.isArray(result.data)) return { status: 'unavailable' };
+  const article = result.data[0];
+  if (article) return { status: 'ok', article: publicArticle(article) };
 
   // Some historical URLs used a numeric id instead of the slug.
   if (/^\d+$/.test(slug)) {
     const byId = await supabaseSelect<ArticleRecord[]>(
-      `articles?select=${DETAIL_SELECT}&id=eq.${encodeURIComponent(slug)}&is_published=eq.true&limit=1`,
-      { revalidate: 300 },
+      `articles?select=${DETAIL_SELECT}&id=eq.${encodeURIComponent(slug)}&category=eq.analysis&is_published=eq.true&limit=1`,
+      { revalidate: 300, timeoutMs: 3000 },
     );
-    if (!byId.ok) return { status: 'unavailable' };
-    const found = Array.isArray(byId.data) ? byId.data[0] : null;
-    return found ? { status: 'ok', article: withPublicArticleDisplay(found) } : { status: 'missing' };
+    if (!byId.ok || !Array.isArray(byId.data)) return { status: 'unavailable' };
+    const found = byId.data[0];
+    return found ? { status: 'ok', article: publicArticle(found) } : { status: 'missing' };
   }
 
   return { status: 'missing' };
 }
 
-export async function fetchAnalysisList(limit = 30, offset = 0): Promise<{ articles: ArticleRecord[]; unavailable: boolean }> {
-  const result = await supabaseSelect<ArticleRecord[]>(
-    `articles?select=${LIST_SELECT}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}&offset=${offset}`,
-    { revalidate: 120 },
+export async function fetchAnalysisList(limit = 30, offset = 0, order: 'editorial' | 'latest' = 'editorial'): Promise<{ articles: ArticleRecord[]; unavailable: boolean }> {
+  // Sort before pagination so the pinned article is not repeated on a later page.
+  const query = (pin: boolean) => supabaseSelect<ArticleRecord[]>(
+    `articles?select=${LIST_SELECT}${pin ? ',is_pinned' : ''}&category=eq.analysis&is_published=eq.true` +
+    `&order=${pin ? 'is_pinned.desc.nullslast,' : ''}published_at.desc,id.desc&limit=${limit}&offset=${offset}`,
+    { revalidate: 120, timeoutMs: 3000 },
   );
-  if (!result.ok) return { articles: [], unavailable: true };
-  const articles = Array.isArray(result.data) ? result.data.map((article) => withPublicArticleDisplay(article)) : [];
+  const editorial = order === 'editorial';
+  let result = await query(editorial);
+  // Older preview databases and a stale REST schema cache may lack the column.
+  if (editorial && !result.ok && result.status === 400) result = await query(false);
+  if (!result.ok || !Array.isArray(result.data)) return { articles: [], unavailable: true };
+  const articles = result.data.map(publicArticle);
   return { articles, unavailable: false };
 }
 
 export async function fetchRelatedArticles(currentId: number, limit = 5): Promise<ArticleRecord[]> {
   const result = await supabaseSelect<ArticleRecord[]>(
     `articles?select=${LIST_SELECT}&id=neq.${currentId}&category=eq.analysis&is_published=eq.true&order=published_at.desc&limit=${limit}`,
-    { revalidate: 300 },
+    { revalidate: 300, timeoutMs: 1500, retries: 0 },
   );
   if (!result.ok || !Array.isArray(result.data)) return [];
-  return result.data.map((article) => withPublicArticleDisplay(article));
+  return result.data.map(publicArticle);
 }
 
 const ARTICLE_SITEMAP_TTL_MS = 60 * 60 * 1000;
@@ -106,10 +119,39 @@ export async function fetchArticleSitemapRows(
   return { rows: [], unavailable: true };
 }
 
+export async function analysisExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
+  let slug: string;
+  try { slug = decodeURIComponent(id); } catch { return 'no'; }
+  const result = await supabaseSelect<Array<{ slug: string }>>(
+    `articles?select=slug&slug=eq.${encodeURIComponent(slug)}&category=eq.analysis&is_published=eq.true&limit=1`,
+    { timeoutMs: 1500, retries: 0, revalidate: 0 },
+  );
+  if (!result.ok) return 'unknown';
+  if (!Array.isArray(result.data)) return 'unknown';
+  if (result.data.length) return 'yes';
+  // Match the historical numeric ID fallback in fetchArticleBySlug.
+  if (!/^\d+$/.test(slug)) return 'no';
+  const legacy = await supabaseSelect<Array<{ slug: string }>>(
+    `articles?select=slug&id=eq.${slug}&category=eq.analysis&is_published=eq.true&limit=1`,
+    { timeoutMs: 1500, retries: 0, revalidate: 0 },
+  );
+  if (!legacy.ok || !Array.isArray(legacy.data)) return 'unknown';
+  return legacy.data.length ? 'yes' : 'no';
+}
+
+// Flight and direct reader requests skip the document middleware. An explicit
+// withdrawal must override even a warm body. An unreachable probe must not.
+export async function readVerifiedArticle(id: string): Promise<ArticleLookup> {
+  const [exists, lookup] = await Promise.all([analysisExists(id), fetchArticleBySlug(id)]);
+  if (exists === 'no') return { status: 'missing' };
+  if (lookup.status === 'missing') return { status: 'unavailable' };
+  return lookup;
+}
+
 export async function probeAnalysisStore(): Promise<'ok' | 'unavailable'> {
   const result = await supabaseSelect<Array<{ id: number }>>(
     'articles?select=id&category=eq.analysis&is_published=eq.true&limit=1',
-    { timeoutMs: 4000, retries: 1 },
+    { timeoutMs: 1500, retries: 0 },
   );
-  return result.ok ? 'ok' : 'unavailable';
+  return result.ok && Array.isArray(result.data) ? 'ok' : 'unavailable';
 }

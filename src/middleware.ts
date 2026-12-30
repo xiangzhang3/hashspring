@@ -1,9 +1,9 @@
+import { preferred, isPreview } from '@/lib/regions';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { probeAnalysisStore } from '@/lib/server/articles';
+import { analysisExists, probeAnalysisStore } from '@/lib/server/articles';
 import { probeAuthor } from '@/lib/server/authors';
 import { fetchFlashBySlug } from '@/lib/server/flash-content';
-import { supabaseSelect } from '@/lib/server/supabase';
 import { unavailableResponse } from '@/lib/server/unavailable';
 
 const VALID_LOCALES = ['en', 'zh', 'fil'];
@@ -21,14 +21,16 @@ const KNOWN_ROOT_FILES = new Set([
 ]);
 const ROOT_FILE_PATH = /^\/[^/]+\.(?:txt|xml|json|js|css|map|woff2?)$/i;
 
-async function analysisExists(id: string): Promise<'yes' | 'no' | 'unknown'> {
-  const slug = decodeURIComponent(id);
-  const result = await supabaseSelect<Array<{ slug: string }>>(
-    `articles?select=slug&slug=eq.${encodeURIComponent(slug)}&is_published=eq.true&limit=1`,
-    { timeoutMs: 4000 },
-  );
-  if (!result.ok) return 'unknown';
-  return Array.isArray(result.data) && result.data.length > 0 ? 'yes' : 'no';
+// The edge probe cannot see the server's cached article. On transport failure
+// let the reader try it before returning a 503. Flight must never receive HTML.
+function recoverAnalysis(request: NextRequest, locale: string, id?: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = '/api/analysis-reader';
+  url.search = '';
+  url.searchParams.set('locale', locale);
+  if (id) url.searchParams.set('id', id);
+  else url.searchParams.set('page', request.nextUrl.searchParams.get('page') || '1');
+  return NextResponse.rewrite(url);
 }
 
 function requestHost(request: NextRequest): string {
@@ -61,6 +63,32 @@ export async function middleware(request: NextRequest) {
   // Legacy feed aliases without a locale → English feed (these used to fall through to a 500).
   if (pathname === '/rss.xml' || pathname === '/feed.xml') {
     return NextResponse.redirect(new URL(`/${DEFAULT_LOCALE}/feed.xml`, request.url), 301);
+  }
+
+  // Only enable on test deployments until editorial translations are ready.
+  if (process.env.HS_LANGUAGE_PREVIEW === '1') {
+    if (pathname.startsWith('/language-preview/')) {
+      const response = NextResponse.next();
+      response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
+    }
+    if (pathname === '/') {
+      const code = preferred(request.headers.get('x-vercel-ip-country') || '',
+        request.headers.get('accept-language') || '', request.cookies.get('hs-lang')?.value || '');
+      const url = request.nextUrl.clone();
+      url.pathname = '/' + code;
+      const response = NextResponse.redirect(url, 307);
+      response.headers.set('Cache-Control', 'private, no-store');
+      return response;
+    }
+    const code = pathname.split('/')[1];
+    if (isPreview(code) && pathname === '/' + code) {
+      const url = request.nextUrl.clone();
+      url.pathname = '/language-preview/' + code;
+      const response = NextResponse.rewrite(url);
+      response.headers.set('X-Robots-Tag', 'noindex');
+      return response;
+    }
   }
 
   // Root path → default locale
@@ -101,7 +129,7 @@ export async function middleware(request: NextRequest) {
   if (analysisListMatch) {
     const store = await probeAnalysisStore();
     if (store === 'unavailable') {
-      return unavailableResponse('analysis');
+      return recoverAnalysis(request, analysisListMatch[1]);
     }
   }
 
@@ -123,10 +151,13 @@ export async function middleware(request: NextRequest) {
     if (exists === 'no') {
       return NextResponse.rewrite(new URL(`/${locale}/${NOT_FOUND_SEGMENT}`, request.url));
     }
-    // Analysis has no public fallback source. A database outage must not be indexed as a 200 page.
-    if (kind === 'analysis' && exists === 'unknown') {
-      return unavailableResponse('analysis');
+    if (exists === 'unknown') {
+      return recoverAnalysis(request, locale, id);
     }
+    // Pass the successful check to the server component, not to the browser.
+    const headers = new Headers(request.headers);
+    headers.set('x-hs-analysis-checked', '1');
+    return NextResponse.next({ request: { headers } });
   }
 
   return NextResponse.next();
@@ -134,6 +165,17 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|(?:en|zh|fil)/analysis(?:/|$)|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Next 14 strips Flight headers before middleware runs. Match them here,
+    // so in-app requests and prefetches go straight to the published page.
+    {
+      source: '/(en|zh|fil)/analysis/:path*',
+      missing: [{ type: 'header', key: 'rsc', value: '1' }],
+    },
+    // A client-supplied internal flag must also go through the check.
+    {
+      source: '/(en|zh|fil)/analysis/:path*',
+      has: [{ type: 'header', key: 'x-hs-analysis-checked' }],
+    },
   ],
 };

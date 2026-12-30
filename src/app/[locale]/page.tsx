@@ -22,6 +22,7 @@ export const revalidate = 30;
 
 interface Article {
   id: number;
+  is_pinned?: boolean;
   slug: string;
   title: string;
   excerpt: string;
@@ -117,6 +118,7 @@ export default async function HomePage({ params }: { params: { locale: string } 
   ]);
   const leadItems = articles.slice(0, 5).map((article) => ({
     id: article.id,
+    pinned: article.is_pinned === true,
     slug: article.slug,
     title: article.title,
     excerpt: cleanExcerpt(article.excerpt || ''),

@@ -8,6 +8,7 @@ import { displayAuthorName } from '@/lib/authors';
 
 export interface HomepageLeadArticle {
   id: number;
+  pinned?: boolean;
   slug: string;
   title: string;
   excerpt: string;
@@ -52,9 +53,11 @@ export function HomepageAnalysisLead({
       <div className="grid min-h-[320px] items-center gap-6 px-12 py-8 md:min-h-[390px] md:grid-cols-[minmax(0,1.05fr)_minmax(240px,0.95fr)] md:px-14 md:py-10">
         <div>
           <div className="mb-2 text-[12px] font-bold tracking-[0.14em] text-[#c4a15a]">
-            {isZh ? '分析' : 'ANALYSIS'}
+            {active.pinned
+              ? (isZh ? '置頂分析' : locale === 'fil' ? 'NAKA-PIN' : 'PINNED ANALYSIS')
+              : (isZh ? '分析' : 'ANALYSIS')}
           </div>
-          <Link href={`/${locale}/analysis/${active.slug}`} className="no-underline">
+          <Link prefetch={false} href={`/${locale}/analysis/${active.slug}`} className="no-underline">
             <h2 className="text-[28px] font-bold leading-[1.28] text-[#f6f1e7] md:text-[34px]">
               {active.title}
             </h2>
@@ -68,7 +71,7 @@ export function HomepageAnalysisLead({
             </p>
           ) : null}
         </div>
-        <Link href={`/${locale}/analysis/${active.slug}`} className="block no-underline">
+        <Link prefetch={false} href={`/${locale}/analysis/${active.slug}`} className="block no-underline">
           <img src={cover} alt="" className="h-auto w-full" />
         </Link>
       </div>
