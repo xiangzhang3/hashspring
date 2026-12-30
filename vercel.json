@@ -12,5 +12,37 @@
       "path": "/api/cron/ingest-analysis",
       "schedule": "0 12 * * *"
     }
-  ]
+  ],
+  "functions": {
+    "src/app/*/analysis/page.tsx": {
+      "regions": [
+        "syd1"
+      ]
+    },
+    "src/app/*/analysis/*/page.tsx": {
+      "regions": [
+        "syd1"
+      ]
+    },
+    "src/app/*/flashnews/page.tsx": {
+      "regions": [
+        "syd1"
+      ]
+    },
+    "src/app/*/flash/*/page.tsx": {
+      "regions": [
+        "syd1"
+      ]
+    },
+    "src/app/api/analysis-reader/route.ts": {
+      "regions": [
+        "syd1"
+      ]
+    },
+    "src/app/api/flash-news/route.ts": {
+      "regions": [
+        "syd1"
+      ]
+    }
+  }
 }
