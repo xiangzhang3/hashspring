@@ -207,6 +207,14 @@ function slugifyAscii(value: string): string {
     .slice(0, 80);
 }
 
+/** A display-name path is an alias only for a known column, never a new profile. */
+export function authorAliasTarget(raw: string): string | undefined {
+  const param = decodeAuthorParam(raw).toLowerCase();
+  if (!param) return undefined;
+  const matches = profiles.filter(profile => profile.key !== param && slugifyAscii(profile.name) === param);
+  return matches.length === 1 ? matches[0].key : undefined;
+}
+
 /** Stable public slug for an author byline. */
 export function authorSlug(name: string | null | undefined): string {
   const normalized = normalizeAuthorName(name);

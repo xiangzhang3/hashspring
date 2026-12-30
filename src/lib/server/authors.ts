@@ -1,4 +1,4 @@
-import { authorSlug, decodeAuthorParam, displayAuthorName, normalizeAuthorName, withPublicArticleDisplay } from '@/lib/authors';
+import { authorAliasTarget, authorSlug, decodeAuthorParam, displayAuthorName, normalizeAuthorName, withPublicArticleDisplay } from '@/lib/authors';
 import { supabaseSelect } from '@/lib/server/supabase';
 import type { ArticleRecord } from '@/lib/server/articles';
 
@@ -164,6 +164,13 @@ function matchAuthor(authors: AuthorProfile[], rawParam: string): AuthorProfile 
   );
   if (byName) return byName;
 
+  // Exact public slugs and historical bylines above win over display aliases.
+  const alias = authorAliasTarget(rawParam);
+  if (alias) {
+    const profile = authors.find(author => author.slug === alias);
+    if (profile) return profile;
+  }
+
   const generated = authorSlug(param);
   const generatedMatches = authors.filter((author) => authorSlug(author.name) === generated);
   return generatedMatches.length === 1 ? generatedMatches[0] : null;
@@ -212,10 +219,4 @@ export async function fetchAuthorArticles(
   if (!result.ok) return { articles: [], unavailable: true };
   const articles = Array.isArray(result.data) ? result.data.map((article) => withPublicArticleDisplay(article)) : [];
   return { articles, unavailable: false };
-}
-
-export async function probeAuthor(rawSlug: string): Promise<'yes' | 'no' | 'unknown'> {
-  const lookup = await fetchAuthorBySlug(rawSlug);
-  if (lookup.status === 'unavailable') return 'unknown';
-  return lookup.status === 'ok' ? 'yes' : 'no';
 }

@@ -14,6 +14,7 @@ function loadAuthors() {
 }
 
 const {
+  authorAliasTarget,
   authorSlug,
   displayAuthorName,
   stripContributorPrefixFromLine,
@@ -25,12 +26,20 @@ const {
 for (const [alias, name] of Object.entries({Atlas:'Ethan Tan', Nova:'Chloe Chan', Ryan:'Narin Chai', Iris:'Layla Noor', Leo:'Min-jun Kim'})) {
   assert.equal(displayAuthorName('hashspring特约作者' + alias), name);
   assert.equal(authorSlug(name), alias.toLowerCase());
+  const path = name.toLowerCase().replaceAll(' ', '-');
+  assert.equal(authorAliasTarget(path), alias.toLowerCase());
+  assert.equal(authorAliasTarget(alias), undefined);
   assert.equal(displayAuthorName(name), name);
 }
 assert.equal(stripContributorPrefixFromText('Atlas launches a new fund'), 'Atlas launches a new fund');
 assert.equal(displayAuthorName('Ryan Smith'), 'Ryan Smith');
 assert.equal(authorSlug('hashspring特约作者Atlas'), 'atlas');
 assert.equal(authorSlug('Atlas'), 'atlas');
+assert.equal(authorAliasTarget('micah-zimmerman'), undefined);
+assert.equal(authorAliasTarget('hashspring-research'), undefined);
+assert.equal(authorAliasTarget('min-jun-kim-extra'), undefined);
+assert.equal(authorAliasTarget('ethan%2Dtan'), 'atlas');
+assert.equal(authorAliasTarget('bad%2'), undefined);
 assert.equal(authorSlug('Micah Zimmerman'), 'micah-zimmerman');
 assert.equal(authorSlug('HashSpring Research'), 'hashspring-research');
 assert.equal(authorSlug('鸵鸟区块链').startsWith('author-'), true);
@@ -269,7 +278,15 @@ db.listen(34742, '127.0.0.1', async () => {
     }
 
     for (const locale of ['en', 'zh', 'fil']) {
-      const page = await fetch(host + `/${locale}/author/atlas`);
+      for (const tail of ['', '?page=2&utm_source=test']) {
+        const alias = await fetch(host + `/${locale}/author/ethan-tan` + tail, { redirect: 'manual' });
+        assert.equal(alias.status, 308);
+        const dest = new URL(alias.headers.get('location'), host);
+        assert.equal(dest.pathname + dest.search, `/${locale}/author/atlas` + tail);
+      }
+      const absent = await fetch(host + `/${locale}/author/chloe-chan`, { redirect: 'manual' });
+      assert.equal(absent.status, 404, 'no redirect without a published author');
+      const page = await fetch(host + `/${locale}/author/atlas`, { redirect: 'manual' });
       assert.equal(page.status, 200, locale + ' atlas status');
       const html = await page.text();
       assert(html.includes('Ethan Tan'), locale + ' author name');
