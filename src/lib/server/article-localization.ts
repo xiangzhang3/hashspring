@@ -1,13 +1,12 @@
+import { articleEditions, chineseBody, filipinoBody, readableBody } from '@/lib/article-editions';
 import {
   ENGLISH_PENDING_TITLE,
   englishExcerptFromBody,
-  hasStoredEnglishBody,
-  isEnglishSourceArticle,
+  hasChinese,
+  stripHtml,
   localizeTags,
   publicExcerptForLocale,
   publicTitleForLocale,
-  storedEnglishBody,
-  storedEnglishHtml,
   usablePublicText,
   type EnglishArticleFields,
 } from '@/lib/article-english';
@@ -29,6 +28,8 @@ export type LocalizedArticleDetail<T extends LocalizableArticle> = T & {
   translatedContent?: string;
   isAiTranslated?: boolean;
   englishPending?: boolean;
+  contentLocale?: Locale;
+  editions: Locale[];
 };
 
 function withLocalizedTags<T extends LocalizableArticle>(article: T, locale: Locale): T {
@@ -37,7 +38,12 @@ function withLocalizedTags<T extends LocalizableArticle>(article: T, locale: Loc
 }
 
 function localizeListArticle<T extends LocalizableArticle>(article: T, locale: Locale): T {
-  if (locale === 'zh') return withPublicArticleDisplay(article);
+  if (locale === 'zh') {
+    if (article.title && !hasChinese(article.title) && !hasChinese(article.excerpt)) {
+      return withPublicArticleDisplay({ ...article, title: '【英文原文】' + article.title });
+    }
+    return withPublicArticleDisplay(article);
+  }
   return withPublicArticleDisplay(
     withLocalizedTags(
       {
@@ -58,85 +64,57 @@ export async function localizeArticleList<T extends LocalizableArticle>(
   return articles.map((article) => localizeListArticle(article, locale));
 }
 
-function localizeEnglishDetail<T extends LocalizableArticle>(article: T): LocalizedArticleDetail<T> {
-  const tagged = withLocalizedTags(article, 'en');
-
-  if (isEnglishSourceArticle(article)) {
-    return withPublicArticleDisplay({
-      ...tagged,
-      title: publicTitleForLocale(article, 'en'),
-      excerpt: publicExcerptForLocale(article, 'en') || usablePublicText(article.excerpt, 'en'),
-    });
-  }
-
-  if (hasStoredEnglishBody(article)) {
-    const content = storedEnglishBody(article);
-    return withPublicArticleDisplay({
-      ...tagged,
-      title: publicTitleForLocale(article, 'en'),
-      excerpt:
-        usablePublicText(article.excerpt_en, 'en') ||
-        englishExcerptFromBody(content, usablePublicText(article.excerpt, 'en')),
-      content,
-      content_html: storedEnglishHtml(article),
-    });
-  }
-
-  return withPublicArticleDisplay({
-    ...tagged,
-    title: usablePublicText(article.title_en, 'en') || ENGLISH_PENDING_TITLE,
-    excerpt: usablePublicText(article.excerpt_en, 'en'),
-    content: '',
-    content_html: '',
-    englishPending: true,
-  });
-}
-
-function localizeFilipinoDetail<T extends LocalizableArticle>(article: T): LocalizedArticleDetail<T> {
-  const tagged = withLocalizedTags(article, 'fil');
-  const title = publicTitleForLocale(article, 'fil');
-  const excerpt = publicExcerptForLocale(article, 'fil');
-
-  if (isEnglishSourceArticle(article)) {
-    return withPublicArticleDisplay({
-      ...tagged,
-      title,
-      excerpt: excerpt || usablePublicText(article.excerpt, 'fil'),
-      content: article.content_fil || article.content_en || article.content,
-      content_html: article.content_html_fil || article.content_html_en || article.content_html,
-    });
-  }
-
-  const filBody = (article.content_fil || '').trim();
-  const filHtml = (article.content_html_fil || '').trim();
-  if (filBody || filHtml || hasStoredEnglishBody(article)) {
-    const content = filBody || storedEnglishBody(article);
-    return withPublicArticleDisplay({
-      ...tagged,
-      title,
-      excerpt: excerpt || englishExcerptFromBody(content),
-      content,
-      content_html: filHtml || storedEnglishHtml(article),
-    });
-  }
-
-  return withPublicArticleDisplay({
-    ...tagged,
-    title: usablePublicText(article.title_fil, 'fil') || usablePublicText(article.title_en, 'fil') || ENGLISH_PENDING_TITLE,
-    excerpt: usablePublicText(article.excerpt_fil, 'fil') || usablePublicText(article.excerpt_en, 'fil'),
-    content: '',
-    content_html: '',
-    englishPending: true,
-  });
-}
-
 export async function localizeArticleDetail<T extends LocalizableArticle>(
   article: T,
   locale: Locale,
 ): Promise<LocalizedArticleDetail<T>> {
-  if (locale === 'en') return localizeEnglishDetail(article);
-  if (locale === 'fil') return localizeFilipinoDetail(article);
-  return withPublicArticleDisplay(article);
+  const editions = articleEditions(article);
+  const contentLocale = editions.includes(locale) ? locale : editions.includes('en') ? 'en' : undefined;
+  const tagged = withLocalizedTags(article, locale);
+
+  if (contentLocale === 'zh') {
+    return withPublicArticleDisplay({ ...article, editions, contentLocale });
+  }
+  if (contentLocale === 'fil') {
+    const { content, html } = filipinoBody(article);
+    return withPublicArticleDisplay({
+      ...tagged, editions, contentLocale,
+      title: article.title_fil!.trim(),
+      excerpt: usablePublicText(article.excerpt_fil, 'fil') || englishExcerptFromBody(content),
+      content,
+      // Never let an English HTML fallback override valid plain-text Filipino copy.
+      content_html: html,
+    });
+  }
+  if (contentLocale === 'en') {
+    const source = readableBody(article.content, article.content_html);
+    const original = !!usablePublicText(article.title, 'en') && !!source && !chineseBody(source);
+    const html = original ? article.content_html : article.content_html_en;
+    const content = original ? source : readableBody(article.content_en, html);
+    return withPublicArticleDisplay({
+      ...tagged, editions, contentLocale,
+      title: (original ? article.title : article.title_en)!.trim(),
+      excerpt: usablePublicText(original ? article.excerpt : article.excerpt_en, 'en') ||
+        englishExcerptFromBody(content),
+      content,
+      content_html: stripHtml(html || '') ? html : '',
+    });
+  }
+  // Keep excerpt-only archive entries readable in both the page and recovery reader.
+  // They are not full translations and are not included in the list of editions.
+  if (!readableBody(article.content, article.content_html) &&
+      usablePublicText(article.title, 'en') && usablePublicText(article.excerpt, 'en')) {
+    return withPublicArticleDisplay({ ...tagged, editions, contentLocale: 'en' as const });
+  }
+  // Preserve the source on a partial import, without presenting it as a ready edition.
+  if (locale === 'zh') return withPublicArticleDisplay({ ...article, editions });
+  return withPublicArticleDisplay({
+    ...tagged, editions,
+    title: locale === 'fil' ? usablePublicText(article.title_fil, 'fil') || 'Inihahanda ang salin'
+      : usablePublicText(article.title_en, 'en') || ENGLISH_PENDING_TITLE,
+    excerpt: locale === 'fil' ? usablePublicText(article.excerpt_fil, 'fil') : usablePublicText(article.excerpt_en, 'en'),
+    content: '', content_html: '', englishPending: true,
+  });
 }
 
 export const archiveLabels = {

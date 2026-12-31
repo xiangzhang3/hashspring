@@ -135,7 +135,7 @@ async function readContent(request: NextRequest) {
       : `<div class="article-body">${escapeXml(body)}</div>`;
     const source = sourceUrl ? `<p><a rel="noopener noreferrer" href="${escapeXml(sourceUrl)}">${sourceLabel}</a></p>` : '';
     return readerPage(locale, analysisDetailPath(locale, article.slug), article.title,
-      `<article><p>${escapeXml(author)}</p>${text}${source}</article>`, pending);
+      `<article lang="${article.contentLocale || locale}"><p>${escapeXml(author)}</p>${text}${source}</article>`, pending);
   } catch {
     console.error('[analysis-reader] Failed to load published analysis', locale);
     return unavailableResponse('analysis');

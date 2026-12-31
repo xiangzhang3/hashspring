@@ -64,7 +64,12 @@ const extraFeed = [94, 95].map((id) => ({
 let offline = false;
 let withdrawn = false;
 let authorScans = 0;
-const rows = [chinese, stored, englishSource, ...extraFeed];
+const translated = {
+  ...stored, id: 96, slug: 'translated-analysis', author: 'Ethan Tan',
+  title_fil: 'Siyam na tagapag-isyu', content_fil: 'Magkaiba ang dami ng produkto at halaga sa merkado.',
+};
+const partial = { ...stored, id: 97, slug: 'title-only', title_fil: 'Pamagat lamang' };
+const rows = [chinese, stored, englishSource, ...extraFeed, translated, partial];
 
 function matchArticle(url) {
   const parsed = new URL(url, 'http://localhost');
@@ -93,6 +98,13 @@ const db = http.createServer((req, res) => {
   res.setHeader('Content-Type', 'application/json');
   if (req.method === 'POST') {
     res.end('[]');
+    return;
+  }
+  if (req.url.startsWith('/rest/v1/flash_news')) {
+    res.end(JSON.stringify([{
+      content_hash: 'source-only-aaaabbbb', title_en: 'Source only', title: 'Source only',
+      source: 'Example', link: 'https://example.org/report', pub_date: chinese.published_at,
+    }]));
     return;
   }
   if ((req.url || '').includes('/articles')) {
@@ -206,6 +218,44 @@ db.listen(0, '127.0.0.1', async () => {
     assert.match(home, /href="\/en\/analysis\/samir-feed-fixture-95"/);
     assert.doesNotMatch(listZh, /特约作者/);
 
+    async function detail(locale, row) {
+      const result = await fetch(host + '/' + locale + '/analysis/' + row.slug);
+      assert.equal(result.status, 200);
+      return (await result.text()).split('<script>self.__next_f')[0];
+    }
+    const fallback = await detail('fil', partial);
+    assert.match(fallback, /Wala pang salin sa Filipino/);
+    const reader = await (await fetch(host + '/api/analysis-reader?locale=fil&id=' + partial.slug)).text();
+    assert.match(reader, /rel="canonical" href="https:\/\/www.hashspring.com\/fil\/analysis\/title-only"/);
+    assert.match(fallback, /<h1 lang="en"/);
+    assert.match(fallback, /rel="canonical" href="https:\/\/www.hashspring.com\/fil\/analysis\/title-only"/);
+    assert.doesNotMatch(fallback, /"@type":"NewsArticle"|Pamagat lamang|noindex/);
+    assert.doesNotMatch(await detail('en', partial), /hrefLang="fil"/i);
+    const imported = await detail('zh', englishSource);
+    assert.ok(imported.includes('rel="canonical" href="https://www.hashspring.com/zh/analysis/' + englishSource.slug + '"'));
+    assert.match(imported, /中文譯本尚未完成/);
+    assert.match(imported, /Bitcoin traders clung/);
+    assert.doesNotMatch(imported, /"@type":"NewsArticle"|noindex/);
+    assert.match(listZh, /【英文原文】Bitcoin traders/);
+    const pendingFil = await detail('fil', chinese);
+    assert.match(pendingFil, /Inihahanda pa ang salin/);
+    assert.match(pendingFil, /noindex, follow/);
+    assert.doesNotMatch(pendingFil, /"@type":"NewsArticle"/);
+    const fil = await detail('fil', translated);
+    assert.match(fil, /"inLanguage":"fil"/);
+    assert.match(fil, /Magkaiba ang dami/);
+    assert.match(fil, /Sagisag-panulat/);
+    assert.doesNotMatch(fil, /Pamagat lamang|title-only/);
+    assert.doesNotMatch(fil, /Guest author Samir|Wala pang salin/);
+    for (const lang of ['en', 'zh', 'fil']) {
+      assert.match(await detail(lang, translated), /hreflang="fil"/i);
+    }
+    const blank = await fetch(host + '/en/flash/source-only-aaaabbbb');
+    assert.equal(blank.status, 200);
+    const blankHtml = await blank.text();
+    assert.match(blankHtml, /BreadcrumbList/);
+    assert.doesNotMatch(blankHtml, /"@type":"NewsArticle"|"articleBody":""/);
+    console.log('Analysis editions and empty flash page checks passed');
     assert.equal(authorScans, 0, 'bylines should not scan the directory');
     assert.equal((await fetch(host + '/en/analysis/never-published')).status, 404);
     assert.equal((await fetch(host + '/api/analysis-reader?locale=en&id=never-published')).status, 404);
