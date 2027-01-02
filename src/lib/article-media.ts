@@ -148,6 +148,52 @@ export function linkMarketMentions(html: string, locale: Locale): string {
     .replace(/HashSpring\s+行情/g, `HashSpring <a href="${href}">行情</a>`);
 }
 
+// Markdown tables stored as "<p>| a | b |<br>| --- | ---: |<br>| 1 | 2 |</p>" were shown
+// as raw pipe and dash text. Convert only those paragraphs into real HTML tables.
+function splitMarkdownRow(line: string): string[] {
+  let row = line.trim();
+  if (row.startsWith('|')) row = row.slice(1);
+  if (row.endsWith('|')) row = row.slice(0, -1);
+  return row.split('|').map((cell) => cell.trim());
+}
+
+function isMarkdownSeparatorRow(line: string): boolean {
+  const cells = splitMarkdownRow(line);
+  return cells.length > 0 && cells.every((cell) => /^:?-{2,}:?$/.test(cell));
+}
+
+function markdownTableFromParagraph(inner: string): string | null {
+  if (!/<br\s*\/?>/i.test(inner)) return null;
+  const lines = inner
+    .split(/<br\s*\/?>/i)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return null;
+  if (!lines[0].startsWith('|') || !isMarkdownSeparatorRow(lines[1])) return null;
+  if (!lines.slice(2).every((line) => line.startsWith('|'))) return null;
+
+  const header = splitMarkdownRow(lines[0]);
+  const aligns = splitMarkdownRow(lines[1]).map((cell) =>
+    cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : '',
+  );
+  const style = (index: number) => (aligns[index] ? ` style="text-align:${aligns[index]}"` : '');
+
+  const head = `<thead><tr>${header.map((cell, i) => `<th${style(i)}>${cell}</th>`).join('')}</tr></thead>`;
+  const body = lines
+    .slice(2)
+    .map((line) => {
+      const cells = splitMarkdownRow(line);
+      return `<tr>${cells.map((cell, i) => `<td${style(i)}>${cell}</td>`).join('')}</tr>`;
+    })
+    .join('');
+  return `<table class="article-table">${head}<tbody>${body}</tbody></table>`;
+}
+
+export function renderMarkdownTables(html: string): string {
+  if (!html || !html.includes('|')) return html;
+  return html.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (full, inner: string) => markdownTableFromParagraph(inner) ?? full);
+}
+
 export function prepareArticleBodyHtml(options: {
   slug: string;
   locale: Locale;
@@ -170,7 +216,8 @@ export function prepareArticleBodyHtml(options: {
   });
 
   const linked = linkMarketMentions(cleaned, options.locale);
-  return insertFigure(linked, figureHtml(options.slug, options.locale));
+  const tabled = renderMarkdownTables(linked);
+  return insertFigure(tabled, figureHtml(options.slug, options.locale));
 }
 
 export function articleTopicLabel(title: string, locale: Locale): string {

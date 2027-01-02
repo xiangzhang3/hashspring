@@ -1,5 +1,8 @@
-import type { Locale } from '@/lib/i18n';
+import { locales, type Locale } from '@/lib/i18n';
 import { ABOUT_TITLES, BRAND_DEFINITION, isSiteLocale } from '@/lib/brand';
+
+// Language editions the site actually publishes (en, zh, fil).
+const SITE_LANGUAGE_COUNT = locales.length;
 
 export async function generateMetadata({ params }: { params: { locale: string } }) {
   const locale = (isSiteLocale(params.locale) ? params.locale : 'en') as Locale;
@@ -40,6 +43,7 @@ export async function generateMetadata({ params }: { params: { locale: string } 
 export default async function AboutPage({ params }: { params: { locale: string } }) {
   const locale = params.locale as Locale;
   const isEn = locale === 'en';
+  const heading = isSiteLocale(locale) ? ABOUT_TITLES[locale] : ABOUT_TITLES.en;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-12">
@@ -63,7 +67,7 @@ export default async function AboutPage({ params }: { params: { locale: string }
         }}
       />
       <h1 className="text-3xl font-bold text-[var(--text-primary)] mb-6">
-        {isEn ? 'About HashSpring' : '關於 HashSpring'}
+        {heading}
       </h1>
 
       <div className="space-y-6 text-[var(--text-secondary)] text-base leading-relaxed">
@@ -85,7 +89,7 @@ export default async function AboutPage({ params }: { params: { locale: string }
             <p className="text-sm">{isEn ? 'Real-time Coverage' : '即時報導'}</p>
           </div>
           <div className="bg-[var(--bg-secondary)] rounded-lg p-6 border border-[var(--border-color)] text-center">
-            <p className="text-3xl font-bold text-blue-500 mb-2">10+</p>
+            <p className="text-3xl font-bold text-blue-500 mb-2">{SITE_LANGUAGE_COUNT}</p>
             <p className="text-sm">{isEn ? 'Language Editions' : '語言版本'}</p>
           </div>
           <div className="bg-[var(--bg-secondary)] rounded-lg p-6 border border-[var(--border-color)] text-center">

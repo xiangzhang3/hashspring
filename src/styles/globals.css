@@ -83,3 +83,24 @@ body {
 }
 
 .article-body.flash-reading > p:not(:last-child) { margin-bottom: 1.5rem; }
+
+.article-body table.article-table {
+  width: 100%;
+  margin: 0 0 1.15rem;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.article-body table.article-table th,
+.article-body table.article-table td {
+  border: 1px solid #e2e8f0;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.article-body table.article-table th {
+  background: #f1f5f9;
+  font-weight: 600;
+}
